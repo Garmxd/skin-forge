@@ -2,7 +2,8 @@
  * Пользователи и сессии с сохранением на диск
  */
 
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
+const uuidv4 = () => randomUUID();
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -78,9 +79,14 @@ function createUserFromMinecraft({ uuid, username, tokens }) {
   return user;
 }
 
+function hashToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
 function createSession(userId) {
   const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, {
+  // храним только hash — при утечке sessions.json сырой token бесполезен
+  sessions.set(hashToken(token), {
     userId,
     createdAt: Date.now(),
     expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
@@ -91,10 +97,17 @@ function createSession(userId) {
 
 function getUserBySession(token) {
   if (!token) return null;
-  const session = sessions.get(token);
+  const raw = String(token).trim();
+  const key = hashToken(raw);
+  let session = sessions.get(key);
+  // совместимость со старыми plaintext-сессиями
+  if (!session && sessions.has(raw)) {
+    session = sessions.get(raw);
+  }
   if (!session) return null;
   if (session.expiresAt < Date.now()) {
-    sessions.delete(token);
+    sessions.delete(key);
+    sessions.delete(raw);
     persist();
     return null;
   }
@@ -117,21 +130,30 @@ function updateUserTokens(userId, tokens) {
 }
 
 function revokeSession(token) {
-  if (sessions.has(token)) {
-    sessions.delete(token);
-    persist();
-  }
+  if (!token) return;
+  const raw = String(token).trim();
+  sessions.delete(hashToken(raw));
+  sessions.delete(raw);
+  persist();
 }
 
 function getUserSafe(user) {
   if (!user) return null;
+  const key = user.apiKey || '';
   return {
     id: user.id,
     username: user.username,
     minecraftUuid: user.minecraftUuid,
-    apiKey: user.apiKey,
+    // не отдаём полный apiKey в /me по умолчанию — только маска
+    apiKeyMasked: key ? (key.slice(0, 6) + '•'.repeat(8) + key.slice(-4)) : null,
+    hasApiKey: Boolean(key),
     hasTokens: Boolean(user.tokens && user.tokens.mcAccessToken)
   };
+}
+
+/** Полный apiKey только по явному запросу авторизованного владельца */
+function getUserApiKey(user) {
+  return user?.apiKey || null;
 }
 
 module.exports = {
@@ -142,6 +164,8 @@ module.exports = {
   updateUserTokens,
   revokeSession,
   getUserSafe,
+  getUserApiKey,
+  hashToken,
   users,
   sessions,
   persist

@@ -3,22 +3,37 @@
  * Реальная смена скина — следующий этап после OAuth.
  */
 
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
+const uuidv4 = () => randomUUID();
 
 const jobs = new Map();
 const queue = [];
 let processing = false;
 
-const stats = {
-  generatedToday: 0,
-  lastReset: new Date().toDateString()
-};
+const fs = require('fs');
+const path = require('path');
+const DATA_DIR = path.join(__dirname, 'data');
+const STATS_FILE = path.join(DATA_DIR, 'stats.json');
+function loadStats() {
+  try {
+    if (fs.existsSync(STATS_FILE)) return JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+  } catch (_) {}
+  return { generatedToday: 0, total: 0, lastReset: new Date().toDateString() };
+}
+function saveStats() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(STATS_FILE, JSON.stringify(stats, null, 2));
+  } catch (_) {}
+}
+const stats = loadStats();
 
 function resetDailyStatsIfNeeded() {
   const today = new Date().toDateString();
   if (stats.lastReset !== today) {
     stats.generatedToday = 0;
     stats.lastReset = today;
+    saveStats();
   }
 }
 
@@ -48,12 +63,20 @@ function getQueueLength() {
   return queue.length + (processing ? 1 : 0);
 }
 
+function incrementGenerated() {
+  resetDailyStatsIfNeeded();
+  stats.generatedToday++;
+  stats.total = (stats.total || 0) + 1;
+  saveStats();
+}
+
 function getStats() {
   resetDailyStatsIfNeeded();
   return {
     accountsAvailable: 0,
     queueLength: getQueueLength(),
-    generatedToday: stats.generatedToday
+    generatedToday: stats.generatedToday,
+    total: stats.total || 0
   };
 }
 
@@ -118,4 +141,4 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000);
 
-module.exports = { addJob, getJob, getStats, getQueueLength };
+module.exports = { addJob, getJob, getStats, getQueueLength, incrementGenerated };

@@ -8,13 +8,14 @@ const cors = require('cors');
 const path = require('path');
 const multer = require('multer');
 
-const { addJob, getJob, getStats } = require('./queue');
+const { addJob, getJob, getStats, incrementGenerated } = require('./queue');
 const {
   createUserFromMinecraft,
   createSession,
   getUserBySession,
   getUserByApiKey,
   getUserSafe,
+  getUserApiKey,
   revokeSession
 } = require('./auth');
 const {
@@ -29,10 +30,57 @@ const { registerMineSkinCompat } = require('./mineskin-compat');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, '../public')));
+// --- Security headers ---
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-XSS-Protection', '0');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// --- Simple in-memory rate limit (IP) ---
+const rateBuckets = new Map();
+function rateLimit(windowMs, max) {
+  return (req, res, next) => {
+    const ip = req.ip || req.connection?.remoteAddress || 'unknown';
+    const key = ip + ':' + (req.route?.path || req.path);
+    const now = Date.now();
+    let b = rateBuckets.get(key);
+    if (!b || now - b.start > windowMs) {
+      b = { start: now, count: 0 };
+      rateBuckets.set(key, b);
+    }
+    b.count += 1;
+    if (b.count > max) {
+      return res.status(429).json({ success: false, error: 'Too many requests, slow down' });
+    }
+    next();
+  };
+}
+// cleanup buckets occasionally
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, b] of rateBuckets) {
+    if (now - b.start > 15 * 60 * 1000) rateBuckets.delete(k);
+  }
+}, 60000).unref?.();
+
+app.use(cors({
+  origin: true,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD']
+}));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(express.static(path.join(__dirname, '../public'), {
+  dotfiles: 'deny',
+  index: ['index.html']
+}));
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -87,7 +135,7 @@ function requireAuth(req, res, next) {
 
 // ========== DEVICE CODE AUTH ==========
 
-app.post('/v1/auth/device', async (req, res) => {
+app.post('/v1/auth/device', rateLimit(60_000, 10), async (req, res) => {
   try {
     const data = await startDeviceCode();
     res.json({
@@ -156,6 +204,13 @@ app.get('/v1/auth/me', requireAuth, (req, res) => {
   res.json({ success: true, user: getUserSafe(req.user) });
 });
 
+// полный API key только по явному запросу
+app.get('/v1/auth/api-key', requireAuth, rateLimit(60_000, 10), (req, res) => {
+  const key = getUserApiKey(req.user);
+  if (!key) return res.status(404).json({ success: false, error: 'No API key' });
+  res.json({ success: true, apiKey: key });
+});
+
 app.post('/v1/auth/logout', (req, res) => {
   const auth = getAuthUser(req);
   if (auth?.token) revokeSession(auth.token);
@@ -179,7 +234,7 @@ registerMineSkinCompat(app, upload);
  * POST /v1/generate/own
  * Реальная смена скина на аккаунте вошедшего пользователя
  */
-app.post('/v1/generate/own', requireAuth, upload.single('file'), async (req, res) => {
+app.post('/v1/generate/own', requireAuth, rateLimit(60_000, 30), upload.single('file'), async (req, res) => {
   try {
     const user = req.user;
     if (!user.tokens?.mcAccessToken) {
@@ -222,6 +277,7 @@ app.post('/v1/generate/own', requireAuth, upload.single('file'), async (req, res
       variant
     });
 
+    try { incrementGenerated(); } catch (_) {}
     res.json({
       ...result,
       duration: Date.now() - started,
@@ -294,7 +350,7 @@ app.get('/v1/queue/:jobId', requireUserAgent, (req, res) => {
   res.json(response);
 });
 
-app.get('/v1/status', requireUserAgent, (req, res) => {
+app.get('/v1/status', (req, res) => {
   res.json({ success: true, ...getStats(), version: '0.5.0', auth: 'device-code', ownAccount: true });
 });
 
@@ -304,19 +360,13 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));
 });
 
-// Запуск локально (на пк), если проект запущен не на Vercel
-if (process.env.NODE_ENV !== 'production') {
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`
   ============================================
     SkinForge v0.5 — Own-account generation
   --------------------------------------------
     http://localhost:${PORT}
     Sessions: disk-persisted (30 days)
   ============================================
-    `);
-  });
-}
-
-// Обязательный экспорт для Vercel
-module.exports = app;
+  `);
+});

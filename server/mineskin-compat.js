@@ -1,25 +1,36 @@
 /**
- * MineSkin V2-compatible queue endpoints
- * POST /v2/queue  GET /v2/queue/:id
+ * MineSkin V2-compatible queue
+ * Простая последовательная очередь + короткий cooldown + таймаут job
  */
 
-const { v4: uuidv4 } = require('uuid');
-const { validateMinecraftSkin, generateWithOwnAccount } = require('./skin');
+const { randomUUID } = require('crypto');
+const uuidv4 = () => randomUUID();
+const { validateMinecraftSkin, generateWithOwnAccount, backupCurrentSkin, restoreSkin } = require('./skin');
+const { incrementGenerated } = require('./queue');
 const { getUserBySession, getUserByApiKey } = require('./auth');
 
 const jobs = new Map();
+const pendingIds = [];
+let workerRunning = false;
+
+const COOLDOWN_MS = Number(process.env.SKIN_COOLDOWN_MS || 1500); // 10 сек
+const JOB_TIMEOUT_MS = Number(process.env.SKIN_JOB_TIMEOUT_MS || 90000); // 90 сек на job
+const MAX_RETRIES = 1;
+
+const lastSkinChangeAt = new Map();
 
 function resolveUser(req) {
   const auth = req.get('Authorization') || '';
-  const session =
+  let session =
     req.get('X-Session-Token') ||
-    (auth.startsWith('Bearer ') ? auth.slice(7) : null);
-
-  if (session) {
-    const u = getUserBySession(session) || getUserByApiKey(session);
-    if (u) return u;
-  }
-  return null;
+    req.get('x-session-token') ||
+    req.query.token ||
+    null;
+  if (!session && auth.startsWith('Bearer ')) session = auth.slice(7);
+  if (!session && auth.startsWith('Token ')) session = auth.slice(6);
+  if (!session) return null;
+  session = String(session).trim();
+  return getUserBySession(session) || getUserByApiKey(session) || null;
 }
 
 function jobPublic(job) {
@@ -28,10 +39,11 @@ function jobPublic(job) {
     job: {
       id: job.id,
       uuid: job.id,
-      status: job.status, // waiting | processing | completed | failed
+      status: job.status,
       createdAt: job.createdAt,
       startedAt: job.startedAt || null,
-      finishedAt: job.finishedAt || null
+      finishedAt: job.finishedAt || null,
+      attempt: job.attempt || 1
     }
   };
 
@@ -48,7 +60,6 @@ function jobPublic(job) {
         url: job.result.texture.url || null
       }
     };
-    // aliases often used by clients
     base.texture = base.skin.texture;
     base.data = {
       uuid: base.skin.uuid,
@@ -69,61 +80,144 @@ function jobPublic(job) {
   return base;
 }
 
-async function processJob(job, user) {
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`Timeout ${label} (${ms}ms)`)), ms);
+    promise.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); }
+    );
+  });
+}
+
+async function waitCooldown(userId) {
+  const last = lastSkinChangeAt.get(userId) || 0;
+  const wait = COOLDOWN_MS - (Date.now() - last);
+  if (wait > 0) {
+    console.log(`[queue] cooldown ${Math.ceil(wait / 1000)}s`);
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}
+
+async function processJob(job) {
+  const user = job._user;
+  // сразу processing — BDEngine не думает что job «мертвый»
   job.status = 'processing';
   job.startedAt = Date.now();
+  job.attempt = 0;
+
   try {
     if (!user?.tokens?.mcAccessToken) {
-      throw new Error('Нужна авторизация SkinForge (X-Session-Token). Войдите на сайте SkinForge.');
+      throw new Error('Нужна авторизация SkinForge (X-Session-Token)');
     }
     if (user.tokens.mcExpiresAt && Date.now() > user.tokens.mcExpiresAt - 60000) {
       throw new Error('Minecraft-токен истёк. Войдите снова на SkinForge.');
     }
 
-    const result = await generateWithOwnAccount({
-      mcAccessToken: user.tokens.mcAccessToken,
-      uuid: user.minecraftUuid,
-      buffer: job.payload.buffer || null,
-      url: job.payload.url || null,
-      variant: job.payload.variant || 'classic'
-    });
+    await waitCooldown(user.id);
 
-    job.result = {
-      ...result,
-      profileName: user.username,
-      profileId: user.minecraftUuid
-    };
-    job.status = 'completed';
-    job.finishedAt = Date.now();
+    let lastErr;
+    for (let tryN = 1; tryN <= MAX_RETRIES; tryN++) {
+      job.attempt = tryN;
+      try {
+        console.log(`[queue] job ${job.id.slice(0, 8)} attempt ${tryN}`);
+        const result = await withTimeout(
+          generateWithOwnAccount({
+            mcAccessToken: user.tokens.mcAccessToken,
+            uuid: user.minecraftUuid,
+            buffer: job.payload.buffer || null,
+            url: job.payload.url || null,
+            variant: job.payload.variant || 'classic',
+            skipValidate: true
+          }),
+          JOB_TIMEOUT_MS,
+          'generate'
+        );
+
+        if (!result?.texture?.value || !result?.texture?.signature) {
+          throw new Error('Пустой texture/signature');
+        }
+
+        lastSkinChangeAt.set(user.id, Date.now());
+        job.result = {
+          ...result,
+          profileName: user.username,
+          profileId: user.minecraftUuid
+        };
+        job.status = 'completed';
+        job.finishedAt = Date.now();
+        try { incrementGenerated(); } catch (_) {}
+        console.log(`[queue] job ${job.id.slice(0, 8)} OK ${job.finishedAt - job.startedAt}ms`);
+        return;
+      } catch (e) {
+        lastErr = e;
+        console.warn(`[queue] job ${job.id.slice(0, 8)} fail try ${tryN}:`, e.message);
+        if (tryN < MAX_RETRIES) {
+          await new Promise((r) => setTimeout(r, 3000));
+        }
+      }
+    }
+    throw lastErr || new Error('Generation failed');
   } catch (e) {
     job.status = 'failed';
     job.error = e.message || String(e);
     job.finishedAt = Date.now();
+    console.error(`[queue] job ${job.id.slice(0, 8)} FAILED:`, job.error);
   }
+}
+
+async function workerLoop() {
+  if (workerRunning) return;
+  workerRunning = true;
+  try {
+    while (pendingIds.length > 0) {
+      const id = pendingIds.shift();
+      const job = jobs.get(id);
+      if (!job || job.status !== 'waiting') continue;
+      await processJob(job);
+    }
+  } finally {
+    workerRunning = false;
+    if (pendingIds.length > 0) setImmediate(() => workerLoop());
+  }
+}
+
+function enqueue(job) {
+  jobs.set(job.id, job);
+  pendingIds.push(job.id);
+  setImmediate(() => workerLoop());
 }
 
 function registerMineSkinCompat(app, upload) {
   app.post('/v2/queue', upload.single('file'), async (req, res) => {
     try {
       const user = resolveUser(req);
+      if (!user) {
+        return res.status(401).json({
+          success: false,
+          errors: [{ message: 'X-Session-Token required' }]
+        });
+      }
+
       const variant = (req.body.variant || req.body.model || 'classic').toLowerCase();
       const name = req.body.name || null;
-
       let buffer = null;
       let url = null;
 
       if (req.file) {
         const v = validateMinecraftSkin(req.file.buffer);
-        if (!v.ok) return res.status(400).json({ success: false, errors: [{ message: v.error }] });
+        if (!v.ok) {
+          return res.status(400).json({ success: false, errors: [{ message: v.error }] });
+        }
         buffer = req.file.buffer;
       } else if (req.body.url) {
         url = req.body.url;
-      } else if (req.body.data && typeof req.body.data === 'string' && req.body.data.startsWith('data:image')) {
-        // data URL
-        const b64 = req.body.data.split(',')[1];
-        buffer = Buffer.from(b64, 'base64');
+      } else if (req.body.data && String(req.body.data).startsWith('data:image')) {
+        buffer = Buffer.from(String(req.body.data).split(',')[1], 'base64');
         const v = validateMinecraftSkin(buffer);
-        if (!v.ok) return res.status(400).json({ success: false, errors: [{ message: v.error }] });
+        if (!v.ok) {
+          return res.status(400).json({ success: false, errors: [{ message: v.error }] });
+        }
       } else {
         return res.status(400).json({
           success: false,
@@ -141,13 +235,11 @@ function registerMineSkinCompat(app, upload) {
         payload: { buffer, url, variant, name },
         result: null,
         error: null,
-        userId: user?.id || null
+        attempt: 0,
+        _user: user
       };
-      jobs.set(id, job);
 
-      // async process
-      setImmediate(() => processJob(job, user));
-
+      enqueue(job);
       res.status(202).json(jobPublic(job));
     } catch (err) {
       console.error('v2/queue error', err);
@@ -163,12 +255,61 @@ function registerMineSkinCompat(app, upload) {
     res.json(jobPublic(job));
   });
 
-  // alias sometimes used
   app.get('/v2/queue/:id/status', (req, res) => {
     const job = jobs.get(req.params.id);
-    if (!job) return res.status(404).json({ success: false, errors: [{ message: 'Job not found' }] });
+    if (!job) {
+      return res.status(404).json({ success: false, errors: [{ message: 'Job not found' }] });
+    }
     res.json(jobPublic(job));
+  });
+
+  app.post('/v1/skin/backup', async (req, res) => {
+    try {
+      const user = resolveUser(req);
+      if (!user?.tokens?.mcAccessToken) {
+        return res.status(401).json({ success: false, error: 'Unauthorized' });
+      }
+      const backup = await backupCurrentSkin(user);
+      res.json({ success: true, backup });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  app.post('/v1/skin/restore', upload.single('file'), async (req, res) => {
+    try {
+      const user = resolveUser(req);
+      if (!user?.tokens?.mcAccessToken) {
+        return res.status(401).json({ success: false, error: 'Unauthorized' });
+      }
+      const variant = (req.body.variant || 'classic').toLowerCase();
+      let result;
+      if (req.file) {
+        const v = validateMinecraftSkin(req.file.buffer);
+        if (!v.ok) return res.status(400).json({ success: false, error: v.error });
+        result = await restoreSkin(user, { buffer: req.file.buffer, variant });
+      } else if (req.body.url) {
+        result = await restoreSkin(user, { url: req.body.url, variant });
+      } else {
+        result = await restoreSkin(user, { fromBackup: true, variant });
+      }
+      lastSkinChangeAt.set(user.id, Date.now());
+      res.json({ success: true, ...result });
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  app.get('/v1/skin/backup', (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const b = user.skinBackup || null;
+    res.json({
+      success: true,
+      hasBackup: Boolean(b),
+      backup: b ? { savedAt: b.savedAt, url: b.url || null, variant: b.variant || 'classic' } : null
+    });
   });
 }
 
-module.exports = { registerMineSkinCompat };
+module.exports = { registerMineSkinCompat, COOLDOWN_MS };

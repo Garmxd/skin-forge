@@ -141,7 +141,7 @@
         </div>
 
         <div id="lang-curl" class="lang-block">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>curl -X POST "http://localhost:3000/v1/generate/own" \
+<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>curl -X POST "https://skin-forgese.vercel.app/v1/generate/own" \
   -H "User-Agent: MyApp/1.0" \
   -H "X-Session-Token: YOUR_SESSION_TOKEN" \
   -F "file=@skin.png" \
@@ -152,7 +152,7 @@
 form.append('file', fileInput.files[0]);
 form.append('variant', 'classic');
 
-const res = await fetch('http://localhost:3000/v1/generate/own', {
+const res = await fetch('https://skin-forgese.vercel.app/v1/generate/own', {
   method: 'POST',
   headers: {
     'User-Agent': 'MyApp/1.0',
@@ -168,7 +168,7 @@ console.log(data.texture.signature);</code></pre>
 <pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>import requests
 
 r = requests.post(
-    "http://localhost:3000/v1/generate/own",
+    "https://skin-forgese.vercel.app/v1/generate/own",
     headers={
         "User-Agent": "MyApp/1.0",
         "X-Session-Token": "YOUR_SESSION_TOKEN",
@@ -189,7 +189,7 @@ MultipartBody body = new MultipartBody.Builder()
     .addFormDataPart("variant", "classic")
     .build();
 Request request = new Request.Builder()
-    .url("http://localhost:3000/v1/generate/own")
+    .url("https://skin-forgese.vercel.app/v1/generate/own")
     .header("User-Agent", "MyApp/1.0")
     .header("X-Session-Token", "YOUR_SESSION_TOKEN")
     .post(body)
@@ -199,7 +199,7 @@ try (Response response = client.newCall(request).execute()) {
 }</code></pre>
         </div>
         <div id="lang-php" class="lang-block hidden">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>$ch = curl_init("http://localhost:3000/v1/generate/own");
+<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>$ch = curl_init("https://skin-forgese.vercel.app/v1/generate/own");
 curl_setopt_array($ch, [
   CURLOPT_POST => true,
   CURLOPT_RETURNTRANSFER => true,
@@ -227,7 +227,7 @@ func main() {
   f, _ := os.Open("skin.png")
   io.Copy(fw, f); f.Close()
   w.WriteField("variant", "classic"); w.Close()
-  req, _ := http.NewRequest("POST", "http://localhost:3000/v1/generate/own", &amp;buf)
+  req, _ := http.NewRequest("POST", "https://skin-forgese.vercel.app/v1/generate/own", &amp;buf)
   req.Header.Set("Content-Type", w.FormDataContentType())
   req.Header.Set("User-Agent", "MyApp/1.0")
   req.Header.Set("X-Session-Token", "YOUR_SESSION_TOKEN")
@@ -244,12 +244,12 @@ client.DefaultRequestHeaders.Add("X-Session-Token", "YOUR_SESSION_TOKEN");
 using var form = new MultipartFormDataContent();
 form.Add(new StreamContent(File.OpenRead("skin.png")), "file", "skin.png");
 form.Add(new StringContent("classic"), "variant");
-var response = await client.PostAsync("http://localhost:3000/v1/generate/own", form);
+var response = await client.PostAsync("https://skin-forgese.vercel.app/v1/generate/own", form);
 Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
         </div>
 
         <h3 class="font-semibold mt-6 mb-2">По URL</h3>
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>curl -X POST "http://localhost:3000/v1/generate/own" \
+<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>curl -X POST "https://skin-forgese.vercel.app/v1/generate/own" \
   -H "Content-Type: application/json" \
   -H "User-Agent: MyApp/1.0" \
   -H "X-Session-Token: YOUR_SESSION_TOKEN" \
@@ -286,17 +286,21 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
             <div id="cabUsername" class="font-medium"></div>
           </div>
           <div>
-            <div class="text-xs text-slate-400 mb-1">Session token (для API)</div>
+            <div class="text-xs text-slate-400 mb-1">Session token (для API) — никому не показывай</div>
             <div class="flex items-center gap-2">
-              <code id="cabToken" class="bg-dark-800 px-2 py-1 rounded text-xs flex-1 truncate"></code>
-              <button onclick="copyText('cabToken')" class="text-xs text-primary-400 hover:underline">Копировать</button>
+              <input id="cabToken" type="password" readonly autocomplete="off"
+                class="bg-dark-800 px-2 py-1 rounded text-xs flex-1 font-mono border border-slate-700 min-w-0" />
+              <button type="button" id="cabTokenToggle" onclick="toggleSecret('cabToken','cabTokenToggle')" class="text-xs text-slate-400 hover:text-white">Показать</button>
+              <button type="button" onclick="copySecret('cabToken')" class="text-xs text-primary-400 hover:underline">Копировать</button>
             </div>
           </div>
           <div>
             <div class="text-xs text-slate-400 mb-1">API Key</div>
             <div class="flex items-center gap-2">
-              <code id="cabApiKey" class="bg-dark-800 px-2 py-1 rounded text-xs flex-1 truncate"></code>
-              <button onclick="copyText('cabApiKey')" class="text-xs text-primary-400 hover:underline">Копировать</button>
+              <input id="cabApiKey" type="password" readonly autocomplete="off"
+                class="bg-dark-800 px-2 py-1 rounded text-xs flex-1 font-mono border border-slate-700 min-w-0" value="" />
+              <button type="button" id="cabApiKeyToggle" onclick="toggleSecret('cabApiKey','cabApiKeyToggle')" class="text-xs text-slate-400 hover:text-white">Показать</button>
+              <button type="button" onclick="revealAndCopyApiKey()" class="text-xs text-primary-400 hover:underline">Копировать</button>
             </div>
           </div>
           <button onclick="logout()" class="text-sm text-red-400 hover:underline">Выйти</button>
@@ -330,7 +334,7 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
 
   <script>
     const API = window.location.origin;
-    document.getElementById('apiBase').textContent = API;
+    document.getElementById('apiBase').textContent = 'https://skin-forgese.vercel.app';
 
     let currentUser = null;
     let sessionToken = localStorage.getItem('sf_token') || null;
@@ -490,8 +494,15 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
       guest.classList.add('hidden');
       auth.classList.remove('hidden');
       document.getElementById('cabUsername').textContent = data.user.username;
-      document.getElementById('cabToken').textContent = sessionToken;
-      document.getElementById('cabApiKey').textContent = data.user.apiKey || '—';
+      const tok = document.getElementById('cabToken');
+      tok.type = 'password';
+      tok.value = sessionToken || '';
+      document.getElementById('cabTokenToggle').textContent = 'Показать';
+      const ak = document.getElementById('cabApiKey');
+      ak.type = 'password';
+      ak.value = data.user.apiKeyMasked || (data.user.hasApiKey ? '••••••••••••' : '');
+      ak.dataset.full = '';
+      document.getElementById('cabApiKeyToggle').textContent = 'Показать';
     }
 
     function handleFile(e) {
@@ -574,6 +585,39 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
       }
     }
 
+    function toggleSecret(inputId, btnId) {
+      const el = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      if (!el) return;
+      if (el.type === 'password') {
+        el.type = 'text';
+        if (btn) btn.textContent = 'Скрыть';
+      } else {
+        el.type = 'password';
+        if (btn) btn.textContent = 'Показать';
+      }
+    }
+    function copySecret(inputId) {
+      const el = document.getElementById(inputId);
+      if (!el || !el.value) return;
+      navigator.clipboard.writeText(el.value);
+    }
+    async function revealAndCopyApiKey() {
+      try {
+        const res = await fetch(API + '/v1/auth/api-key', { headers: authHeaders() });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Не удалось получить ключ');
+        const el = document.getElementById('cabApiKey');
+        el.value = data.apiKey;
+        el.dataset.full = data.apiKey;
+        navigator.clipboard.writeText(data.apiKey);
+        el.type = 'password';
+        document.getElementById('cabApiKeyToggle').textContent = 'Показать';
+        alert('API Key скопирован в буфер (поле снова скрыто)');
+      } catch (e) {
+        alert(e.message);
+      }
+    }
     function copyText(id) {
       navigator.clipboard.writeText(document.getElementById(id).textContent);
     }
@@ -584,6 +628,9 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
         const data = await res.json();
         document.getElementById('statQueue').textContent = data.queueLength ?? '—';
         document.getElementById('statToday').textContent = data.generatedToday ?? '—';
+        if (data.total != null && document.getElementById('statTotal')) {
+          document.getElementById('statTotal').textContent = data.total;
+        }
         document.getElementById('statVersion').textContent = data.version ?? '—';
       } catch {
         document.getElementById('statQueue').textContent = 'err';

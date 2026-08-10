@@ -156,12 +156,14 @@ async function getSignedTextures(uuid) {
 /**
  * Полный цикл: валидация → смена → signed texture
  */
-async function generateWithOwnAccount({ mcAccessToken, uuid, buffer, url, variant }) {
+async function generateWithOwnAccount({ mcAccessToken, uuid, buffer, url, variant, skipValidate }) {
   const model = variant === 'slim' ? 'slim' : 'classic';
 
   if (buffer) {
-    const v = validateMinecraftSkin(buffer);
-    if (!v.ok) throw new Error(v.error);
+    if (!skipValidate) {
+      const v = validateMinecraftSkin(buffer);
+      if (!v.ok) throw new Error(v.error);
+    }
     await changeSkinUpload(mcAccessToken, buffer, model);
   } else if (url) {
     // Скачаем и проверим
@@ -175,14 +177,13 @@ async function generateWithOwnAccount({ mcAccessToken, uuid, buffer, url, varian
     throw new Error('Нужен файл или URL');
   }
 
-  // Дать Mojang время применить скин
-  await new Promise(r => setTimeout(r, 1500));
-
-  // Иногда нужно повторить запрос профиля
+  // Быстрый poll signed texture (Mojang обычно отдаёт через 0.2–1.5с)
   let lastErr;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 12; i++) {
+    if (i > 0) await new Promise(r => setTimeout(r, 200));
     try {
       const textures = await getSignedTextures(uuid);
+      if (!textures.signature) throw new Error('Нет signature');
       return {
         success: true,
         texture: {
@@ -195,13 +196,81 @@ async function generateWithOwnAccount({ mcAccessToken, uuid, buffer, url, varian
       };
     } catch (e) {
       lastErr = e;
-      await new Promise(r => setTimeout(r, 1000));
     }
   }
   throw lastErr || new Error('Не удалось получить signed texture');
 }
 
+
+/**
+ * Сохранить текущий скин аккаунта (URL + variant из profile)
+ */
+async function backupCurrentSkin(user) {
+  const res = await fetch(MC_PROFILE, {
+    headers: { Authorization: `Bearer ${user.tokens.mcAccessToken}` }
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(`Profile for backup failed: ${res.status}`);
+
+  const skin = (data.skins || []).find(s => s.state === 'ACTIVE') || (data.skins || [])[0];
+  if (!skin || !skin.url) {
+    throw new Error('Не удалось получить текущий скин для backup');
+  }
+
+  const variant = (skin.variant || 'CLASSIC').toLowerCase() === 'slim' ? 'slim' : 'classic';
+  const backup = {
+    savedAt: Date.now(),
+    url: skin.url,
+    variant,
+    id: skin.id || null
+  };
+
+  // persist on user object
+  user.skinBackup = backup;
+  try {
+    const { persist } = require('./auth');
+    persist();
+  } catch (_) {}
+
+  return backup;
+}
+
+/**
+ * Восстановить скин: из backup пользователя, или buffer/url
+ */
+async function restoreSkin(user, { buffer, url, fromBackup, variant } = {}) {
+  const model = variant === 'slim' ? 'slim' : 'classic';
+  let useUrl = url || null;
+  let useBuffer = buffer || null;
+  let useVariant = model;
+
+  if (fromBackup) {
+    if (!user.skinBackup?.url && !user.skinBackup?.bufferBase64) {
+      throw new Error('Нет сохранённого backup скина. Сначала /v1/skin/backup');
+    }
+    useUrl = user.skinBackup.url || null;
+    useVariant = user.skinBackup.variant || model;
+    if (user.skinBackup.bufferBase64) {
+      useBuffer = Buffer.from(user.skinBackup.bufferBase64, 'base64');
+      useUrl = null;
+    }
+  }
+
+  if (useBuffer) {
+    await changeSkinUpload(user.tokens.mcAccessToken, useBuffer, useVariant);
+  } else if (useUrl) {
+    await changeSkinUrl(user.tokens.mcAccessToken, useUrl, useVariant);
+  } else {
+    throw new Error('Нечего восстанавливать');
+  }
+
+  return { restored: true, url: useUrl || null, variant: useVariant };
+}
+
+
 module.exports = {
+  backupCurrentSkin,
+  restoreSkin,
   validateMinecraftSkin,
   changeSkinUpload,
   changeSkinUrl,
