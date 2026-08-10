@@ -12,8 +12,9 @@
   const NS = 'skinfoge-bake';
 
   // ========== НАСТРОЙКИ (меняй здесь при деплое) ==========
-  const API_BASE = 'http://localhost:3000';   // адрес API SkinForge
-  const SITE_URL = API_BASE;                  // сайт для входа и токена (обычно тот же)
+  // Можно с https:// или без — плагин сам добавит https://
+  const API_BASE = 'http://localhost:3000';   // пример: skin-forgese.vercel.app
+  const SITE_URL = API_BASE;                  // сайт для входа и токена
   // ========================================================
 
   const log = (...a) => console.log('[SkinForge]', ...a);
@@ -32,11 +33,17 @@
   function saveCfg(cfg) {
     localStorage.setItem('skinfoge_cfg', JSON.stringify(cfg));
   }
+  function normalizeUrl(u) {
+    let s = String(u || '').trim().replace(/\/$/, '');
+    if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+    return s;
+  }
   function getApiBase() {
-    return String(API_BASE || '').replace(/\/$/, '');
+    return normalizeUrl(API_BASE);
   }
   function getSiteUrl() {
-    return String(SITE_URL || API_BASE || '').replace(/\/$/, '');
+    return normalizeUrl(SITE_URL || API_BASE);
   }
   function getToken() { return String(loadCfg().token || '').trim(); }
   function interceptEnabled() { return loadCfg().intercept !== false; }
@@ -81,6 +88,15 @@
 
   async function doBackup() {
     const r = await apiFetch('/v1/skin/backup', { method: 'POST' });
+    const ct = (r.headers.get('content-type') || '');
+    if (!ct.includes('application/json')) {
+      const text = await r.text();
+      throw new Error(
+        r.status === 404
+          ? 'API /v1/skin/backup не найден (задеплой полный сервер, не только статику)'
+          : ('Backup HTTP ' + r.status + ': ' + text.slice(0, 80))
+      );
+    }
     const j = await r.json();
     if (!r.ok || !j.success) throw new Error(j.error || 'backup failed');
     backupDone = true;
@@ -155,7 +171,8 @@
     try {
       await doBackup();
     } catch (e) {
-      log('Auto-backup failed', e);
+      log('Auto-backup failed (bake продолжается):', e.message || e);
+      // не блокируем запекание
     }
   }
 
