@@ -1,0 +1,210 @@
+/**
+ * Валидация Minecraft-скина + смена скина + получение signed texture
+ */
+
+const MC_SKINS = 'https://api.minecraftservices.com/minecraft/profile/skins';
+const MC_PROFILE = 'https://api.minecraftservices.com/minecraft/profile';
+const SESSION_PROFILE = 'https://sessionserver.mojang.com/session/minecraft/profile';
+
+/**
+ * Проверка, что буфер — валидный PNG скинов Minecraft
+ * Допустимо: 64x64 (новый) или 64x32 (legacy)
+ */
+function validateMinecraftSkin(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 24) {
+    return { ok: false, error: 'Файл слишком маленький или пустой' };
+  }
+
+  // PNG signature
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  for (let i = 0; i < 8; i++) {
+    if (buffer[i] !== sig[i]) {
+      return { ok: false, error: 'Это не PNG-файл' };
+    }
+  }
+
+  // IHDR должен быть первым чанком
+  const ihdrLen = buffer.readUInt32BE(8);
+  const ihdrType = buffer.toString('ascii', 12, 16);
+  if (ihdrType !== 'IHDR' || ihdrLen < 13) {
+    return { ok: false, error: 'Повреждённый PNG (нет IHDR)' };
+  }
+
+  const width = buffer.readUInt32BE(16);
+  const height = buffer.readUInt32BE(20);
+
+  const valid =
+    (width === 64 && height === 64) ||
+    (width === 64 && height === 32);
+
+  if (!valid) {
+    return {
+      ok: false,
+      error: `Неверный размер скина: ${width}×${height}. Нужен 64×64 или 64×32`
+    };
+  }
+
+  // Ограничение размера файла (разумное)
+  if (buffer.length > 500 * 1024) {
+    return { ok: false, error: 'Файл больше 500 КБ' };
+  }
+
+  return { ok: true, width, height };
+}
+
+/**
+ * Сменить скин на аккаунте (multipart upload)
+ */
+async function changeSkinUpload(mcAccessToken, pngBuffer, variant) {
+  const form = new FormData();
+  const blob = new Blob([pngBuffer], { type: 'image/png' });
+  form.append('file', blob, 'skin.png');
+  form.append('variant', variant === 'slim' ? 'slim' : 'classic');
+
+  const res = await fetch(MC_SKINS, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${mcAccessToken}`
+    },
+    body: form
+  });
+
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { raw: text.slice(0, 200) };
+  }
+
+  if (!res.ok) {
+    throw new Error(
+      `Смена скина не удалась (${res.status}): ${data.errorMessage || data.error || text.slice(0, 150)}`
+    );
+  }
+
+  return data;
+}
+
+/**
+ * Сменить скин по URL
+ */
+async function changeSkinUrl(mcAccessToken, url, variant) {
+  const res = await fetch(MC_SKINS, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${mcAccessToken}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      url,
+      variant: variant === 'slim' ? 'slim' : 'classic'
+    })
+  });
+
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { raw: text.slice(0, 200) };
+  }
+
+  if (!res.ok) {
+    throw new Error(
+      `Смена скина по URL не удалась (${res.status}): ${data.errorMessage || data.error || text.slice(0, 150)}`
+    );
+  }
+  return data;
+}
+
+/**
+ * Получить signed texture value + signature
+ */
+async function getSignedTextures(uuid) {
+  const id = String(uuid).replace(/-/g, '');
+  const res = await fetch(`${SESSION_PROFILE}/${id}?unsigned=false`, {
+    headers: { 'User-Agent': 'SkinForge/1.0' }
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`Session profile failed (${res.status}): ${text.slice(0, 150)}`);
+  }
+
+  const data = JSON.parse(text);
+  const prop = (data.properties || []).find(p => p.name === 'textures');
+  if (!prop || !prop.value) {
+    throw new Error('В профиле нет textures');
+  }
+
+  let textureUrl = null;
+  try {
+    const decoded = JSON.parse(Buffer.from(prop.value, 'base64').toString('utf8'));
+    textureUrl = decoded?.textures?.SKIN?.url || null;
+  } catch (_) {}
+
+  return {
+    value: prop.value,
+    signature: prop.signature || null,
+    url: textureUrl,
+    profileName: data.name,
+    profileId: data.id
+  };
+}
+
+/**
+ * Полный цикл: валидация → смена → signed texture
+ */
+async function generateWithOwnAccount({ mcAccessToken, uuid, buffer, url, variant }) {
+  const model = variant === 'slim' ? 'slim' : 'classic';
+
+  if (buffer) {
+    const v = validateMinecraftSkin(buffer);
+    if (!v.ok) throw new Error(v.error);
+    await changeSkinUpload(mcAccessToken, buffer, model);
+  } else if (url) {
+    // Скачаем и проверим
+    const imgRes = await fetch(url, { headers: { 'User-Agent': 'SkinForge/1.0' } });
+    if (!imgRes.ok) throw new Error(`Не удалось скачать изображение: HTTP ${imgRes.status}`);
+    const arr = Buffer.from(await imgRes.arrayBuffer());
+    const v = validateMinecraftSkin(arr);
+    if (!v.ok) throw new Error(v.error);
+    await changeSkinUrl(mcAccessToken, url, model);
+  } else {
+    throw new Error('Нужен файл или URL');
+  }
+
+  // Дать Mojang время применить скин
+  await new Promise(r => setTimeout(r, 1500));
+
+  // Иногда нужно повторить запрос профиля
+  let lastErr;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const textures = await getSignedTextures(uuid);
+      return {
+        success: true,
+        texture: {
+          value: textures.value,
+          signature: textures.signature,
+          url: textures.url
+        },
+        variant: model,
+        simulated: false
+      };
+    } catch (e) {
+      lastErr = e;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+  throw lastErr || new Error('Не удалось получить signed texture');
+}
+
+module.exports = {
+  validateMinecraftSkin,
+  changeSkinUpload,
+  changeSkinUrl,
+  getSignedTextures,
+  generateWithOwnAccount
+};
