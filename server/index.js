@@ -304,13 +304,19 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`
+// Запуск локально (на пк), если проект запущен не на Vercel
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`
   ============================================
     SkinForge v0.5 — Own-account generation
   --------------------------------------------
     http://localhost:${PORT}
     Sessions: disk-persisted (30 days)
   ============================================
-  `);
-});
+    `);
+  });
+}
+
+// Обязательный экспорт для Vercel
+module.exports = app;
