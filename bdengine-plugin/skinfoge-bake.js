@@ -65,7 +65,8 @@
   function scheduleRestoreSoon(reason, delayMs) {
     if (!restoreEnabled()) return;
     if (restoreTimer) clearTimeout(restoreTimer);
-    const delay = delayMs == null ? 4000 : delayMs;
+    // длинная пауза: BDEngine шлёт головы по одной, restore только когда пачка реально закончилась
+    const delay = delayMs == null ? 25000 : delayMs;
     log('Schedule restore in', delay, 'ms', reason || '');
     restoreTimer = setTimeout(() => maybeRestore(reason || 'idle'), delay);
   }
@@ -73,14 +74,19 @@
   function onJobSubmitted() {
     activeJobs += 1;
     batchActive = true;
-    if (restoreTimer) clearTimeout(restoreTimer);
+    if (restoreTimer) {
+      clearTimeout(restoreTimer);
+      restoreTimer = null;
+      log('Restore cancelled — new job');
+    }
   }
 
   function onJobFinished(status) {
     activeJobs = Math.max(0, activeJobs - 1);
     log('Job finished', status, 'activeJobs=', activeJobs);
     if (activeJobs === 0) {
-      scheduleRestoreSoon('all-jobs-done', 4000);
+      // 25с без новых job → пачка закончена
+      scheduleRestoreSoon('all-jobs-done', 25000);
     }
   }
 

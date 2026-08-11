@@ -55,67 +55,91 @@ function validateMinecraftSkin(buffer) {
 /**
  * Сменить скин на аккаунте (multipart upload)
  */
+async function sleep(ms) {
+  await new Promise((r) => setTimeout(r, ms));
+}
+
 async function changeSkinUpload(mcAccessToken, pngBuffer, variant) {
-  const form = new FormData();
-  const blob = new Blob([pngBuffer], { type: 'image/png' });
-  form.append('file', blob, 'skin.png');
-  form.append('variant', variant === 'slim' ? 'slim' : 'classic');
+  const maxAttempts = 5;
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const form = new FormData();
+    const blob = new Blob([pngBuffer], { type: 'image/png' });
+    form.append('file', blob, 'skin.png');
+    form.append('variant', variant === 'slim' ? 'slim' : 'classic');
 
-  const res = await fetch(MC_SKINS, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${mcAccessToken}`
-    },
-    body: form
-  });
+    const res = await fetch(MC_SKINS, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${mcAccessToken}` },
+      body: form
+    });
 
-  const text = await res.text();
-  let data = {};
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch {
-    data = { raw: text.slice(0, 200) };
+    const text = await res.text();
+    let data = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { raw: text.slice(0, 200) };
+    }
+
+    if (res.ok) return data;
+
+    const msg = data.errorMessage || data.error || text.slice(0, 150);
+    lastErr = new Error(`Смена скина не удалась (${res.status}): ${msg}`);
+
+    // Mojang rate limit — ждём и пробуем снова
+    if (res.status === 429 || res.status === 503) {
+      const wait = Math.min(30000, 3000 * attempt);
+      console.warn(`[skin] HTTP ${res.status}, retry ${attempt}/${maxAttempts} in ${wait}ms`);
+      await sleep(wait);
+      continue;
+    }
+    throw lastErr;
   }
-
-  if (!res.ok) {
-    throw new Error(
-      `Смена скина не удалась (${res.status}): ${data.errorMessage || data.error || text.slice(0, 150)}`
-    );
-  }
-
-  return data;
+  throw lastErr;
 }
 
 /**
  * Сменить скин по URL
  */
 async function changeSkinUrl(mcAccessToken, url, variant) {
-  const res = await fetch(MC_SKINS, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${mcAccessToken}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      url,
-      variant: variant === 'slim' ? 'slim' : 'classic'
-    })
-  });
+  const maxAttempts = 5;
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = await fetch(MC_SKINS, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${mcAccessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        url,
+        variant: variant === 'slim' ? 'slim' : 'classic'
+      })
+    });
 
-  const text = await res.text();
-  let data = {};
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch {
-    data = { raw: text.slice(0, 200) };
-  }
+    const text = await res.text();
+    let data = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { raw: text.slice(0, 200) };
+    }
 
-  if (!res.ok) {
-    throw new Error(
-      `Смена скина по URL не удалась (${res.status}): ${data.errorMessage || data.error || text.slice(0, 150)}`
-    );
+    if (res.ok) return data;
+
+    const msg = data.errorMessage || data.error || text.slice(0, 150);
+    lastErr = new Error(`Смена скина по URL не удалась (${res.status}): ${msg}`);
+
+    if (res.status === 429 || res.status === 503) {
+      const wait = Math.min(30000, 3000 * attempt);
+      console.warn(`[skin] URL HTTP ${res.status}, retry ${attempt}/${maxAttempts} in ${wait}ms`);
+      await sleep(wait);
+      continue;
+    }
+    throw lastErr;
   }
-  return data;
+  throw lastErr;
 }
 
 /**

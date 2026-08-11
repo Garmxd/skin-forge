@@ -13,9 +13,9 @@ const jobs = new Map();
 const pendingIds = [];
 let workerRunning = false;
 
-const COOLDOWN_MS = Number(process.env.SKIN_COOLDOWN_MS || 400); // мин. пауза между сменами скина
+const COOLDOWN_MS = Number(process.env.SKIN_COOLDOWN_MS || 2500); // пауза между сменами (анти-429 Mojang)
 const JOB_TIMEOUT_MS = Number(process.env.SKIN_JOB_TIMEOUT_MS || 90000); // 90 сек на job
-const MAX_RETRIES = 1;
+const MAX_RETRIES = 3;
 
 const lastSkinChangeAt = new Map();
 
@@ -153,7 +153,8 @@ async function processJob(job) {
         lastErr = e;
         console.warn(`[queue] job ${job.id.slice(0, 8)} fail try ${tryN}:`, e.message);
         if (tryN < MAX_RETRIES) {
-          await new Promise((r) => setTimeout(r, 800));
+          const is429 = /429/.test(String(lastErr && lastErr.message));
+          await new Promise((r) => setTimeout(r, is429 ? 8000 : 1500));
         }
       }
     }
