@@ -55,6 +55,7 @@
   let restoreTimer = null;
   let statusEl = null;
   let tokenCheckTimer = null;
+  let activeJobs = 0; // сколько job ещё в полёте
 
   function setStatus(text) {
     if (statusEl) statusEl.textContent = text;
@@ -64,13 +65,23 @@
   function scheduleRestoreSoon(reason, delayMs) {
     if (!restoreEnabled()) return;
     if (restoreTimer) clearTimeout(restoreTimer);
-    const delay = delayMs == null ? 12000 : delayMs;
+    const delay = delayMs == null ? 4000 : delayMs;
+    log('Schedule restore in', delay, 'ms', reason || '');
     restoreTimer = setTimeout(() => maybeRestore(reason || 'idle'), delay);
   }
 
-  function touchBatch() {
-    // любая активность откладывает restore; после тишины — вернём скин
-    scheduleRestoreSoon('idle', 12000);
+  function onJobSubmitted() {
+    activeJobs += 1;
+    batchActive = true;
+    if (restoreTimer) clearTimeout(restoreTimer);
+  }
+
+  function onJobFinished(status) {
+    activeJobs = Math.max(0, activeJobs - 1);
+    log('Job finished', status, 'activeJobs=', activeJobs);
+    if (activeJobs === 0) {
+      scheduleRestoreSoon('all-jobs-done', 4000);
+    }
   }
 
   const originalFetch = window.fetch.bind(window);
@@ -100,6 +111,10 @@
     const j = await r.json();
     if (!r.ok || !j.success) throw new Error(j.error || 'backup failed');
     backupDone = true;
+    if (j.backup?.url) {
+      localStorage.setItem('skinfoge_backup_url', j.backup.url);
+      localStorage.setItem('skinfoge_backup_variant', j.backup.variant || 'classic');
+    }
     log('Backup saved', j.backup);
     return j.backup;
   }
@@ -108,14 +123,18 @@
   async function maybeRestore(reason) {
     if (!restoreEnabled()) return;
     if (restoreInFlight) return;
+    if (activeJobs > 0) {
+      log('Restore deferred, activeJobs=', activeJobs);
+      scheduleRestoreSoon('wait-jobs', 5000);
+      return;
+    }
     const mode = restoreMode();
-    // file mode: достаточно PNG в storage; auto: нужен backupDone
     if (mode === 'file') {
       if (!localStorage.getItem('skinfoge_restore_png')) {
         log('Restore skipped: no PNG in storage');
         return;
       }
-    } else if (!backupDone) {
+    } else if (!backupDone && !localStorage.getItem('skinfoge_backup_url')) {
       log('Restore skipped: no backup yet');
       return;
     }
@@ -123,6 +142,7 @@
     try {
       log('Restore start', reason, mode);
       notify('SkinForge: возвращаю оригинальный скин…', 'icon-user');
+      let ok = false;
       if (mode === 'file') {
         const b64 = localStorage.getItem('skinfoge_restore_png');
         const bin = atob(b64);
@@ -132,24 +152,44 @@
         body.append('file', new Blob([bytes], { type: 'image/png' }), 'restore.png');
         body.append('variant', loadCfg().restoreVariant || 'classic');
         const r = await apiFetch('/v1/skin/restore', { method: 'POST', body });
+        const ct = r.headers.get('content-type') || '';
+        if (!ct.includes('json')) throw new Error('Restore endpoint вернул не JSON (HTTP ' + r.status + '). Задеплой полный API.');
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.success) throw new Error(j.error || ('HTTP ' + r.status));
+        ok = true;
       } else {
-        const r = await apiFetch('/v1/skin/restore', {
+        // auto: сначала server backup, потом URL из localStorage
+        let r = await apiFetch('/v1/skin/restore', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ fromBackup: true })
         });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.success) throw new Error(j.error || ('HTTP ' + r.status));
+        let j = await r.json().catch(() => ({}));
+        if (r.ok && j.success) {
+          ok = true;
+        } else {
+          const url = localStorage.getItem('skinfoge_backup_url');
+          const variant = localStorage.getItem('skinfoge_backup_variant') || 'classic';
+          if (!url) throw new Error(j.error || ('HTTP ' + r.status));
+          r = await apiFetch('/v1/skin/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url, variant })
+          });
+          j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.success) throw new Error(j.error || ('HTTP ' + r.status));
+          ok = true;
+        }
       }
-      notify('SkinForge: скин аккаунта восстановлен', 'icon-save');
-      log('Restore OK');
-      backupDone = false;
-      batchActive = false;
+      if (ok) {
+        notify('SkinForge: скин аккаунта восстановлен', 'icon-save');
+        log('Restore OK');
+        backupDone = false;
+        batchActive = false;
+      }
     } catch (e) {
       log('Restore error', e);
-      notify('SkinForge: не удалось вернуть скин — ' + e.message, 'icon-ban');
+      notify('SkinForge: не удалось вернуть скин — ' + (e.message || e), 'icon-ban');
     } finally {
       restoreInFlight = false;
     }
@@ -221,10 +261,9 @@
           (init?.method || 'GET').toUpperCase() === 'POST' && /\/v2\/queue\/?$/.test(path);
 
         if (isPostQueue) {
-          batchActive = true;
           await ensureBackupBeforeBatch();
+          onJobSubmitted();
         }
-        touchBatch();
 
         const target = rewriteUrl(rawUrl);
         const headers = mergeHeaders(init && init.headers, {
@@ -237,14 +276,13 @@
         }
         log('Redirect', rawUrl, '→', target);
         const res = await originalFetch(target, { ...(init || {}), headers });
-        // после completed/failed — через ~12с вернуть скин (если больше нет bake)
         try {
           if (/\/v2\/queue\/[a-f0-9]+/i.test(target)) {
             const clone = res.clone();
             const j = await clone.json().catch(() => null);
             const st = j && j.job && j.job.status;
             if (st === 'completed' || st === 'failed') {
-              scheduleRestoreSoon('after-job-' + st, 12000);
+              onJobFinished(st);
             }
           }
         } catch (_) {}
@@ -274,7 +312,6 @@
           this.setRequestHeader('Authorization', 'Bearer ' + token);
         }
       } catch (_) {}
-      touchBatch();
     }
     return XS.call(this, body);
   };
@@ -324,8 +361,7 @@
   async function queueSkin({ file, variant }) {
     if (!getToken()) throw new Error('Укажи Session Token');
     await ensureBackupBeforeBatch();
-    batchActive = true;
-    touchBatch();
+    onJobSubmitted();
     const body = new FormData();
     body.append('file', file, file.name || 'skin.png');
     body.append('variant', variant || 'classic');
@@ -342,14 +378,17 @@
       const pj = await pr.json();
       const st = pj.job?.status;
       setStatus('Статус: ' + st + ' (' + (i + 1) + 's)');
-      touchBatch();
       if (st === 'completed') {
+        onJobFinished('completed');
         const value = pj.skin?.texture?.data?.value || pj.data?.texture?.value;
         const signature = pj.skin?.texture?.data?.signature || pj.data?.texture?.signature;
         if (!value) throw new Error('Нет texture value');
         return { value, signature };
       }
-      if (st === 'failed') throw new Error(pj.error || pj.errors?.[0]?.message || 'Job failed');
+      if (st === 'failed') {
+        onJobFinished('failed');
+        throw new Error(pj.error || pj.errors?.[0]?.message || 'Job failed');
+      }
     }
     throw new Error('Таймаут');
   }
@@ -388,6 +427,8 @@
                 style="padding:6px 10px;border-radius:6px;border:0;background:#1d4ed8;color:#fff;cursor:pointer;font-size:11px">Проверить связь</button>
               <button type="button" id="sf-save"
                 style="padding:6px 10px;border-radius:6px;border:0;background:#334155;color:#fff;cursor:pointer;font-size:11px">Сохранить</button>
+              <button type="button" id="sf-restore-now"
+                style="padding:6px 10px;border-radius:6px;border:0;background:#b45309;color:#fff;cursor:pointer;font-size:11px">Вернуть скин сейчас</button>
             </div>
           </div>
 
@@ -500,6 +541,17 @@
       validateTokenField(tokenInput, tokenStatus);
     };
 
+    container.querySelector('#sf-restore-now').onclick = async () => {
+      try {
+        persist();
+        backupDone = true; // force allow
+        activeJobs = 0;
+        await maybeRestore('manual');
+      } catch (e) {
+        setStatus('Restore: ' + e.message);
+      }
+    };
+
     container.querySelector('#sf-test').onclick = async () => {
       try {
         persist();
@@ -572,5 +624,5 @@
   });
 
   window.__skinfogeOpen = openWindow;
-  log('Plugin v1.4 loaded', API_BASE);
+  log('Plugin v1.5 loaded', API_BASE);
 })();

@@ -22,9 +22,25 @@
     .skin-preview { image-rendering: pixelated; }
     .tab-active { border-bottom: 2px solid #22c55e; color: #22c55e; }
     pre { white-space: pre-wrap; word-break: break-all; }
+    .toast {
+      pointer-events: auto;
+      min-width: 260px; max-width: 360px;
+      padding: 12px 14px; border-radius: 12px;
+      background: #0f172a; border: 1px solid #1e293b;
+      box-shadow: 0 10px 30px rgba(0,0,0,.45);
+      animation: toast-in .25s ease;
+      font-size: 13px; color: #e2e8f0;
+    }
+    .toast-ok { border-color: #16a34a; }
+    .toast-err { border-color: #dc2626; }
+    @keyframes toast-in { from { opacity:0; transform: translateY(-8px);} to { opacity:1; transform:none;} }
   </style>
+  <!-- Можно заменить href на свой URL -->
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/favicon.svg" />
 </head>
 <body class="bg-dark-950 text-slate-200 min-h-screen">
+  <div id="toast-root" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
 
   <header class="border-b border-slate-800 bg-dark-900/90 backdrop-blur sticky top-0 z-50">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
@@ -40,6 +56,7 @@
         <button onclick="showTab('api')" data-tab="api" class="tab-btn hover:text-primary-400 transition">API</button>
         <button onclick="showTab('cabinet')" data-tab="cabinet" class="tab-btn hover:text-primary-400 transition">Кабинет</button>
         <button onclick="showTab('status')" data-tab="status" class="tab-btn hover:text-primary-400 transition">Статус</button>
+        <button onclick="showTab('faq')" data-tab="faq" class="tab-btn hover:text-primary-400 transition">FAQ</button>
       </nav>
       <div id="auth-area" class="flex items-center gap-2">
         <button onclick="loginMicrosoft()" class="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium">Войти</button>
@@ -310,7 +327,7 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
 
     <!-- STATUS -->
     <section id="tab-status" class="tab-content hidden">
-      <div class="grid sm:grid-cols-3 gap-4 mb-4">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
         <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
           <div class="text-slate-400 text-xs">Очередь</div>
           <div id="statQueue" class="text-2xl font-bold text-amber-400 mt-1">—</div>
@@ -320,12 +337,66 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
           <div id="statToday" class="text-2xl font-bold text-sky-400 mt-1">—</div>
         </div>
         <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-slate-400 text-xs">Всего</div>
+          <div id="statTotal" class="text-2xl font-bold text-emerald-400 mt-1">—</div>
+        </div>
+        <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
           <div class="text-slate-400 text-xs">Версия</div>
           <div id="statVersion" class="text-2xl font-bold text-primary-400 mt-1">—</div>
         </div>
       </div>
       <button onclick="loadStatus()" class="text-sm text-primary-400 hover:underline">Обновить</button>
     </section>
+
+    <section id="tab-faq" class="tab-content hidden">
+      <div class="bg-dark-900 border border-slate-800 rounded-2xl p-5 max-w-3xl space-y-4">
+        <h2 class="text-lg font-semibold">FAQ</h2>
+        <details class="border border-slate-800 rounded-xl p-4" open>
+          <summary class="font-medium cursor-pointer text-primary-400">Насколько это безопасно для Minecraft-аккаунта?</summary>
+          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
+            SkinForge использует официальный вход Microsoft (Device Code). Пароль вводится только на сайте Microsoft.
+            На сервере хранится токен доступа к API профиля (смена скина), не пароль.
+            Сервис может <b>временно менять скин</b> на аккаунте — это нужно для получения подписи Mojang.
+          </p>
+        </details>
+        <details class="border border-slate-800 rounded-xl p-4">
+          <summary class="font-medium cursor-pointer text-primary-400">Не украдут ли токен моего Minecraft-аккаунта?</summary>
+          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
+            Session Token сайта — это ключ к <b>твоей сессии SkinForge</b>. Им нельзя «войти в лаунчер» как паролем Microsoft,
+            но им можно от твоего имени менять скин и вызывать API. Не публикуй token в чатах и скринах.
+            При утечке — выйди из аккаунта на сайте (logout) и войди снова.
+          </p>
+        </details>
+        <details class="border border-slate-800 rounded-xl p-4">
+          <summary class="font-medium cursor-pointer text-primary-400">Почему на аккаунте меняется скин?</summary>
+          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
+            Mojang выдаёт signed texture только после установки скина на профиль.
+            Поэтому каждый bake ставит PNG на аккаунт, читает подпись и (если включено в плагине) возвращает исходный скин.
+          </p>
+        </details>
+        <details class="border border-slate-800 rounded-xl p-4">
+          <summary class="font-medium cursor-pointer text-primary-400">Есть ли лимиты?</summary>
+          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
+            Платных квот нет. Ограничения — скорость Mojang и один аккаунт: головы идут по очереди, ~2–5 сек на штуку.
+          </p>
+        </details>
+        <details class="border border-slate-800 rounded-xl p-4">
+          <summary class="font-medium cursor-pointer text-primary-400">Что такое GravitLauncher на экране входа Microsoft?</summary>
+          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
+            Это имя OAuth-приложения (Client ID), не взлом. Пароль всё равно вводится только Microsoft.
+            Для своего бренда лучше зарегистрировать свой Azure App.
+          </p>
+        </details>
+        <details class="border border-slate-800 rounded-xl p-4">
+          <summary class="font-medium cursor-pointer text-primary-400">Как пользоваться с BDEngine?</summary>
+          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
+            Установи плагин SkinForge, укажи Session Token из кабинета, включи перехват MineSkin.
+            Bake голов в редакторе пойдёт на SkinForge.
+          </p>
+        </details>
+      </div>
+    </section>
+
   </main>
 
   <footer class="border-t border-slate-800 mt-12 py-5 text-center text-xs text-slate-500">
@@ -339,6 +410,20 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
     let currentUser = null;
     let sessionToken = localStorage.getItem('sf_token') || null;
     let selectedFile = null;
+
+    function showToast(message, type) {
+      const root = document.getElementById('toast-root');
+      if (!root) { console.log(message); return; }
+      const el = document.createElement('div');
+      el.className = 'toast ' + (type === 'error' ? 'toast-err' : 'toast-ok');
+      el.textContent = message;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity .3s';
+        setTimeout(() => el.remove(), 300);
+      }, 3500);
+    }
 
     function showTab(name) {
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
@@ -420,19 +505,19 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
               localStorage.setItem('sf_token', j.token);
               hideDeviceModal();
               updateAuthUI();
-              alert('Вход выполнен!\nНик: ' + (j.user?.username || ''));
+              showToast('Вход выполнен · ' + (j.user?.username || 'OK'), 'ok');
               return;
             }
             hideDeviceModal();
-            alert('Ошибка входа: ' + (j.error || j.status));
+            showToast('Ошибка входа: ' + (j.error || j.status), 'error');
           } catch (e) {
             hideDeviceModal();
-            alert('Ошибка: ' + e.message);
+            showToast('Ошибка: ' + e.message, 'error');
           }
         };
         setTimeout(poll, 500);
       } catch (e) {
-        alert('Ошибка: ' + e.message);
+        showToast('Ошибка: ' + e.message, 'error');
       }
     }
 
@@ -613,9 +698,9 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
         navigator.clipboard.writeText(data.apiKey);
         el.type = 'password';
         document.getElementById('cabApiKeyToggle').textContent = 'Показать';
-        alert('API Key скопирован в буфер (поле снова скрыто)');
+        showToast('API Key скопирован (поле скрыто)', 'ok');
       } catch (e) {
-        alert(e.message);
+        showToast(e.message, 'error');
       }
     }
     function copyText(id) {
@@ -624,16 +709,20 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
 
     async function loadStatus() {
       try {
-        const res = await fetch(API + '/v1/status', { headers: { 'User-Agent': 'SkinForge-Web/1.0' } });
+        const res = await fetch(API + '/v1/status', { headers: { 'User-Agent': 'SkinForge-Web/1.0', 'Accept': 'application/json' } });
         const data = await res.json();
-        document.getElementById('statQueue').textContent = data.queueLength ?? '—';
-        document.getElementById('statToday').textContent = data.generatedToday ?? '—';
-        if (data.total != null && document.getElementById('statTotal')) {
-          document.getElementById('statTotal').textContent = data.total;
-        }
-        document.getElementById('statVersion').textContent = data.version ?? '—';
-      } catch {
-        document.getElementById('statQueue').textContent = 'err';
+        console.log('[status]', data);
+        const today = document.getElementById('statToday');
+        const total = document.getElementById('statTotal');
+        const queue = document.getElementById('statQueue');
+        const ver = document.getElementById('statVersion');
+        if (today) today.textContent = data.generatedToday ?? 0;
+        if (total) total.textContent = data.total ?? 0;
+        if (queue) queue.textContent = data.queueLength ?? 0;
+        if (ver) ver.textContent = data.version || '—';
+      } catch (e) {
+        console.error(e);
+        showToast('Не удалось загрузить статус: ' + e.message, 'error');
       }
     }
 

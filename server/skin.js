@@ -225,14 +225,32 @@ async function backupCurrentSkin(user) {
     id: skin.id || null
   };
 
-  // persist on user object
+  // скачиваем PNG чтобы restore не зависел от доступности URL
+  try {
+    const img = await fetch(skin.url, { headers: { 'User-Agent': 'SkinForge/1.0' } });
+    if (img.ok) {
+      const buf = Buffer.from(await img.arrayBuffer());
+      if (buf.length > 100 && buf.length < 512000) {
+        backup.bufferBase64 = buf.toString('base64');
+      }
+    }
+  } catch (e) {
+    console.warn('[backup] download skin png failed', e.message);
+  }
+
   user.skinBackup = backup;
   try {
     const { persist } = require('./auth');
     persist();
   } catch (_) {}
 
-  return backup;
+  return {
+    savedAt: backup.savedAt,
+    url: backup.url,
+    variant: backup.variant,
+    id: backup.id,
+    hasBuffer: Boolean(backup.bufferBase64)
+  };
 }
 
 /**

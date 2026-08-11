@@ -1,32 +1,60 @@
 /**
- * Очередь генерации (результат пока симулируется).
- * Реальная смена скина — следующий этап после OAuth.
+ * Stats + legacy queue helpers
  */
-
-const { randomUUID } = require('crypto');
-const uuidv4 = () => randomUUID();
-
-const jobs = new Map();
-const queue = [];
-let processing = false;
 
 const fs = require('fs');
 const path = require('path');
-const DATA_DIR = path.join(__dirname, 'data');
-const STATS_FILE = path.join(DATA_DIR, 'stats.json');
-function loadStats() {
-  try {
-    if (fs.existsSync(STATS_FILE)) return JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
-  } catch (_) {}
-  return { generatedToday: 0, total: 0, lastReset: new Date().toDateString() };
+const { randomUUID } = require('crypto');
+const uuidv4 = () => randomUUID();
+
+function resolveDataDir() {
+  const candidates = [
+    path.join(__dirname, 'data'),
+    path.join(process.cwd(), 'server', 'data'),
+    path.join(process.cwd(), 'data'),
+    path.join('/tmp', 'skinforge-data')
+  ];
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const test = path.join(dir, '.write-test');
+      fs.writeFileSync(test, '1');
+      fs.unlinkSync(test);
+      return dir;
+    } catch (_) {}
+  }
+  return path.join('/tmp', 'skinforge-data');
 }
+
+const DATA_DIR = resolveDataDir();
+const STATS_FILE = path.join(DATA_DIR, 'stats.json');
+
+function loadStats() {
+  // warm instance memory first
+  if (globalThis.__sfStats) return globalThis.__sfStats;
+  try {
+    if (fs.existsSync(STATS_FILE)) {
+      const s = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+      globalThis.__sfStats = s;
+      return s;
+    }
+  } catch (_) {}
+  const s = { generatedToday: 0, total: 0, lastReset: new Date().toDateString() };
+  globalThis.__sfStats = s;
+  return s;
+}
+
 function saveStats() {
   try {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(STATS_FILE, JSON.stringify(stats, null, 2));
-  } catch (_) {}
+  } catch (e) {
+    console.warn('[stats] save failed', e.message);
+  }
+  globalThis.__sfStats = stats;
 }
-const stats = loadStats();
+
+let stats = loadStats();
 
 function resetDailyStatsIfNeeded() {
   const today = new Date().toDateString();
@@ -36,6 +64,31 @@ function resetDailyStatsIfNeeded() {
     saveStats();
   }
 }
+
+function incrementGenerated() {
+  stats = loadStats();
+  resetDailyStatsIfNeeded();
+  stats.generatedToday = (stats.generatedToday || 0) + 1;
+  stats.total = (stats.total || 0) + 1;
+  saveStats();
+  console.log('[stats] +1 today=', stats.generatedToday, 'total=', stats.total);
+}
+
+function getStats() {
+  stats = loadStats();
+  resetDailyStatsIfNeeded();
+  return {
+    accountsAvailable: 0,
+    queueLength: getQueueLength(),
+    generatedToday: stats.generatedToday || 0,
+    total: stats.total || 0,
+    dataDir: DATA_DIR
+  };
+}
+
+const jobs = new Map();
+const queue = [];
+let processing = false;
 
 function addJob(payload) {
   const jobId = uuidv4();
@@ -63,27 +116,9 @@ function getQueueLength() {
   return queue.length + (processing ? 1 : 0);
 }
 
-function incrementGenerated() {
-  resetDailyStatsIfNeeded();
-  stats.generatedToday++;
-  stats.total = (stats.total || 0) + 1;
-  saveStats();
-}
-
-function getStats() {
-  resetDailyStatsIfNeeded();
-  return {
-    accountsAvailable: 0,
-    queueLength: getQueueLength(),
-    generatedToday: stats.generatedToday,
-    total: stats.total || 0
-  };
-}
-
 async function processNext() {
   if (processing || queue.length === 0) return;
   processing = true;
-
   const jobId = queue.shift();
   const job = jobs.get(jobId);
   if (!job) {
@@ -91,54 +126,20 @@ async function processNext() {
     processNext();
     return;
   }
-
   job.status = 'processing';
   job.startedAt = Date.now();
-
   try {
-    await new Promise(r => setTimeout(r, 800 + Math.random() * 1200));
-
-    const fakeProfile = {
-      timestamp: Date.now(),
-      profileId: '00000000000000000000000000000000',
-      profileName: 'SkinForge',
-      textures: {
-        SKIN: {
-          url: job.payload.url || 'https://textures.minecraft.net/texture/example',
-          metadata: { model: job.payload.variant === 'slim' ? 'slim' : 'classic' }
-        }
-      }
-    };
-
-    job.result = {
-      success: true,
-      texture: {
-        value: Buffer.from(JSON.stringify(fakeProfile)).toString('base64'),
-        signature: 'SIMULATED — real skin change not enabled yet',
-        url: job.payload.url || null
-      },
-      variant: job.payload.variant || 'classic',
-      name: job.payload.name || null,
-      simulated: true
-    };
-    job.status = 'completed';
+    await new Promise(r => setTimeout(r, 100));
+    job.status = 'failed';
+    job.error = 'Use /v2/queue';
     job.finishedAt = Date.now();
-    stats.generatedToday++;
   } catch (err) {
     job.status = 'failed';
     job.error = err.message || 'Unknown error';
     job.finishedAt = Date.now();
   }
-
   processing = false;
-  setTimeout(() => processNext(), 400);
+  setTimeout(() => processNext(), 50);
 }
-
-setInterval(() => {
-  const hourAgo = Date.now() - 60 * 60 * 1000;
-  for (const [id, job] of jobs) {
-    if (job.finishedAt && job.finishedAt < hourAgo) jobs.delete(id);
-  }
-}, 60 * 60 * 1000);
 
 module.exports = { addJob, getJob, getStats, getQueueLength, incrementGenerated };
