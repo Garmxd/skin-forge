@@ -177,10 +177,10 @@ async function generateWithOwnAccount({ mcAccessToken, uuid, buffer, url, varian
     throw new Error('Нужен файл или URL');
   }
 
-  // Быстрый poll signed texture (Mojang обычно отдаёт через 0.2–1.5с)
+  // Агрессивный poll signed texture (часто готово за 100–600мс)
   let lastErr;
-  for (let i = 0; i < 12; i++) {
-    if (i > 0) await new Promise(r => setTimeout(r, 200));
+  for (let i = 0; i < 15; i++) {
+    if (i > 0) await new Promise(r => setTimeout(r, 100));
     try {
       const textures = await getSignedTextures(uuid);
       if (!textures.signature) throw new Error('Нет signature');

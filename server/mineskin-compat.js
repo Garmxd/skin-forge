@@ -13,7 +13,7 @@ const jobs = new Map();
 const pendingIds = [];
 let workerRunning = false;
 
-const COOLDOWN_MS = Number(process.env.SKIN_COOLDOWN_MS || 1500); // 10 сек
+const COOLDOWN_MS = Number(process.env.SKIN_COOLDOWN_MS || 400); // мин. пауза между сменами скина
 const JOB_TIMEOUT_MS = Number(process.env.SKIN_JOB_TIMEOUT_MS || 90000); // 90 сек на job
 const MAX_RETRIES = 1;
 
@@ -153,7 +153,7 @@ async function processJob(job) {
         lastErr = e;
         console.warn(`[queue] job ${job.id.slice(0, 8)} fail try ${tryN}:`, e.message);
         if (tryN < MAX_RETRIES) {
-          await new Promise((r) => setTimeout(r, 3000));
+          await new Promise((r) => setTimeout(r, 800));
         }
       }
     }

@@ -1,110 +1,182 @@
-# SkinForge — Free Minecraft Skin Texture API
+# SkinForge
 
-Community-powered альтернатива MineSkin.  
-**Текущая версия — каркас с имитацией генерации.**
+**SkinForge** — API и веб-сервис для получения подписанных Minecraft-текстур (`textureValue` + `signature`) для `player_head` и связанных интеграций.
 
-## Возможности (сейчас)
+Альтернатива MineSkin: генерация выполняется через Minecraft-аккаунт пользователя (вход Microsoft), без платных квот стороннего сервиса.
 
-- Одностраничный фронтенд (один HTML)
-- API совместимое по духу с MineSkin v2 (`/v1/queue` + polling)
-- Очередь задач
-- Загрузка по URL / файлу / (в будущем base64)
-- Статус пула и очереди
-- Заготовки под Microsoft-авторизацию и донорство аккаунтов
+**Сайт:** https://skin-forgese.vercel.app
 
-## Важно
+---
 
-- Реальная смена скинов **не реализована**. Сейчас возвращаются фейковые `textureValue`.
-- Хранение Microsoft-токенов и массовая смена скинов несут серьёзные риски (ToS, безопасность, баны аккаунтов).
-- Используйте только на свой страх и риск.
+## Возможности
 
-## Быстрый старт (локально)
+- Вход через Microsoft (Device Code Flow)
+- Генерация signed-текстуры со своего Minecraft-аккаунта
+- Очередь, совместимая с MineSkin V2 (`POST /v2/queue`, `GET /v2/queue/:id`)
+- Валидация PNG-скинов (64×64 / 64×32)
+- Веб-кабинет: Session Token, API Key, статистика
+- Плагин для BDEngine с перехватом запросов к MineSkin
+- Опциональное сохранение и восстановление исходного скина аккаунта
 
-### 1. Требования
-- Node.js 18+ 
+---
 
-### 2. Установка
+## Быстрый старт
+
+### Требования
+
+- Node.js 18+
+
+### Установка и запуск
 
 ```bash
-cd mineskin-alt/server
+cd server
 npm install
-```
-
-### 3. Запуск
-
-```bash
 npm start
-# или с авто-перезагрузкой:
-npm run dev
 ```
 
-Сервер поднимется на `http://localhost:3000` и будет доступен во всей локальной сети (`0.0.0.0`).
+Сервис доступен по адресу `http://localhost:3000`.
 
-### 4. Открыть сайт
+### Переменные окружения (опционально)
 
-- На этом компьютере: http://localhost:3000
-- С телефона / другого ПК в той же Wi-Fi/LAN: http://<IP-вашего-компьютера>:3000
+| Переменная | Описание | По умолчанию |
+|------------|----------|--------------|
+| `PORT` | Порт HTTP | `3000` |
+| `SKIN_COOLDOWN_MS` | Минимальная пауза между сменами скина на одном аккаунте | `400` |
+| `SKIN_JOB_TIMEOUT_MS` | Таймаут одной генерации | `90000` |
 
-Узнать свой локальный IP:
+---
 
-```bash
-# Linux / macOS
-ip addr show | grep "inet " 
-# или
-hostname -I
+## API
 
-# Windows
-ipconfig
+**Base URL (production):** `https://skin-forgese.vercel.app`
+
+### Авторизация
+
+Заголовок:
+
+```http
+X-Session-Token: <token>
 ```
 
-Ищите адрес вида `192.168.x.x` или `10.x.x.x`.
+или
 
-### 5. Проверка API
-
-```bash
-curl -X POST http://localhost:3000/v1/queue \
-  -H "Content-Type: application/json" \
-  -H "User-Agent: TestApp/1.0" \
-  -d '{"url":"https://textures.minecraft.net/texture/1a4af718455d4aab528e7a61f86fa25e6a369d1768dcb13f7df319a713ebded0","variant":"classic"}'
+```http
+Authorization: Bearer <token>
 ```
 
-Потом проверяйте статус по `jobId`.
+Token выдаётся после входа на сайте (вкладка «Кабинет»).
 
-## Структура
+### Генерация (own account)
+
+```http
+POST /v1/generate/own
+Content-Type: multipart/form-data
+X-Session-Token: <token>
+User-Agent: MyApp/1.0
+
+file: <skin.png>
+variant: classic | slim
+```
+
+### Очередь (MineSkin-compatible)
+
+```http
+POST /v2/queue
+X-Session-Token: <token>
+
+# file или url + variant
+```
+
+```http
+GET /v2/queue/:id
+```
+
+Ответ при завершении содержит `texture.value` и `texture.signature`.
+
+### Служебные
+
+| Метод | Путь | Описание |
+|-------|------|----------|
+| `GET` | `/health` | Проверка доступности |
+| `GET` | `/v1/status` | Очередь и статистика |
+| `GET` | `/v1/auth/me` | Профиль сессии |
+| `POST` | `/v1/skin/backup` | Сохранить текущий скин |
+| `POST` | `/v1/skin/restore` | Восстановить скин |
+
+Подробные примеры на разных языках — на сайте, вкладка **API**.
+
+---
+
+## Плагин BDEngine
+
+Файл: `bdengine-plugin/skinfoge-bake.js`
+
+1. Установить как JS-плагин BDEngine.
+2. В начале файла задать адрес API:
+
+```js
+const API_BASE = 'https://skin-forgese.vercel.app';
+const SITE_URL = API_BASE;
+```
+
+3. Указать Session Token из кабинета SkinForge.
+4. Включить перехват MineSkin — bake голов в редакторе пойдёт через SkinForge.
+
+---
+
+## Структура проекта
 
 ```
 mineskin-alt/
 ├── public/
-│   └── index.html          # весь фронтенд
+│   ├── index.html      # веб-интерфейс
+│   └── favicon.svg
 ├── server/
-│   ├── index.js            # Express сервер
-│   ├── queue.js            # очередь + имитация генерации
+│   ├── index.js        # HTTP API
+│   ├── microsoft-auth.js
+│   ├── auth.js
+│   ├── skin.js
+│   ├── mineskin-compat.js
+│   ├── queue.js
 │   └── package.json
+├── bdengine-plugin/
+│   └── skinfoge-bake.js
 └── README.md
 ```
 
-## Следующие шаги (что нужно доделать)
+---
 
-1. **Microsoft OAuth + Xbox Live + Minecraft Services**  
-   Получение access/refresh токенов пользователя.
+## Как это работает
 
-2. **Пул донорских аккаунтов**  
-   Безопасное шифрованное хранение токенов + cooldown + ротация.
+1. Пользователь авторизуется через Microsoft.
+2. Клиент отправляет PNG или URL скина и Session Token.
+3. Сервис временно устанавливает скин на Minecraft-профиль.
+4. Запрашивается signed texture у Mojang Session Server.
+5. Клиенту возвращаются `value` и `signature` для использования в `player_head`.
 
-3. **Реальная смена скина**  
-   `POST https://api.minecraftservices.com/minecraft/profile/skins`  
-   + получение signed texture из профиля.
+На одном аккаунте задачи обрабатываются последовательно — это ограничение API смены скина Mojang, а не искусственная квота сервиса.
 
-4. **База данных**  
-   PostgreSQL / SQLite для jobs, пользователей, аккаунтов.
+---
 
-5. **Очередь**  
-   Заменить in-memory на Redis + BullMQ.
+## Безопасность
 
-6. **Защита**  
-   Rate-limit, CAPTCHA, мониторинг абьюза.
+- Session Token даёт доступ к API SkinForge от имени сессии (в том числе к смене скина). Его не следует публиковать.
+- Пароль Microsoft вводится только на официальных страницах Microsoft.
+- На диске session token хранится в виде хеша.
+- Для production рекомендуется HTTPS и контроль доступа к серверу.
 
-## Лицензия / Дисклеймер
+Подробнее — вкладка **FAQ** на сайте.
 
-Проект предоставляется «как есть».  
-Автор не несёт ответственности за блокировки аккаунтов, нарушение ToS или любые убытки.
+---
+
+## Ограничения
+
+- Скорость генерации зависит от Mojang и одного аккаунта (типично порядка секунды на текстуру).
+- Во время генерации скин на аккаунте временно меняется.
+- На serverless-хостинге (например Vercel) in-memory состояние и файловая статистика могут быть ограничены платформой.
+
+---
+
+## Лицензия
+
+Проект предоставляется «как есть», без гарантий. Использование Minecraft / Microsoft API регулируется их условиями обслуживания.

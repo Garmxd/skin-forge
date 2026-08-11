@@ -13,7 +13,7 @@
 
   // ========== НАСТРОЙКИ (меняй здесь при деплое) ==========
   // Можно с https:// или без — плагин сам добавит https://
-  const API_BASE = 'http://localhost:3000';   // пример: skin-forgese.vercel.app
+  const API_BASE = 'skin-forgese.vercel.app';   // пример: skin-forgese.vercel.app
   const SITE_URL = API_BASE;                  // сайт для входа и токена
   // ========================================================
 
