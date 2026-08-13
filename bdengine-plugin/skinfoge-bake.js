@@ -13,18 +13,37 @@
 
   // ========== НАСТРОЙКИ (меняй здесь при деплое) ==========
   // Можно с https:// или без — плагин сам добавит https://
-  const API_BASE = 'skin-forgese.vercel.app';   // пример: skin-forgese.vercel.app
+  const API_BASE = 'http://localhost:3000';   // пример: skin-forgese.vercel.app
   const SITE_URL = API_BASE;                  // сайт для входа и токена
   // ========================================================
 
   const log = (...a) => console.log('[SkinForge]', ...a);
+
+  function escapeHTML(value) {
+    const chars = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => chars[ch]);
+  }
+
+  /** href только http(s), иначе # */
+  function safeHref(url) {
+    const s = String(url ?? '').trim();
+    if (/^https?:\/\//i.test(s)) return s;
+    return '#';
+  }
+
 
   editorAPI?.registerTranslations?.(NS, {
     en: { button: 'SkinForge', title: 'SkinForge' },
     ru: { button: 'SkinForge', title: 'SkinForge' }
   });
   const t = (key, fallback) => (window.gT ? gT(`${NS}.${key}`, fallback) : fallback);
-  const notify = (text, icon = 'icon-user') => editor?.gui?.notify?.createNotify?.(text, icon);
+  const notify = (text, icon = 'icon-user') => editor?.gui?.notify?.createNotify?.(escapeHTML(text), icon);
 
   function loadCfg() {
     try { return JSON.parse(localStorage.getItem('skinfoge_cfg') || '{}'); }
@@ -413,14 +432,14 @@
             <p style="font-size:10px;color:#94a3b8;margin:0 0 8px;line-height:1.35">
               Войди на сайте SkinForge и скопируй Session Token из кабинета.
             </p>
-            <a id="sf-site-link" href="${site}" target="_blank" rel="noopener"
+            <a id="sf-site-link" href="${escapeHTML(safeHref(site))}" target="_blank" rel="noopener noreferrer"
               style="display:inline-block;margin:0 0 10px;padding:6px 10px;border-radius:6px;background:#0f766e;color:#fff;text-decoration:none;font-size:11px">
               Открыть SkinForge → вход и токен
             </a>
-            <div style="font-size:10px;color:#64748b;margin:0 0 8px;word-break:break-all">API: ${getApiBase()}</div>
+            <div id="sf-api-label" style="font-size:10px;color:#64748b;margin:0 0 8px;word-break:break-all"></div>
             <label style="font-size:10px;color:#94a3b8">Session Token</label>
             <div style="display:flex;gap:4px;margin:2px 0 4px">
-              <input id="sf-token" type="password" autocomplete="off" value="${cfg.token || ''}" placeholder="токен из кабинета"
+              <input id="sf-token" type="password" autocomplete="off" value="" placeholder="токен из кабинета"
                 style="flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:12px" />
               <button type="button" id="sf-token-toggle" title="Показать/скрыть"
                 style="padding:6px 8px;border-radius:6px;border:0;background:#334155;color:#fff;cursor:pointer;font-size:11px">👁</button>
@@ -480,6 +499,10 @@
     const resultEl = container.querySelector('#sf-result');
     const tokenInput = container.querySelector('#sf-token');
     const tokenStatus = container.querySelector('#sf-token-status');
+    // значения из storage/API — только через value/textContent, не через innerHTML
+    const apiLabel = container.querySelector('#sf-api-label');
+    if (apiLabel) apiLabel.textContent = 'API: ' + getApiBase();
+    if (tokenInput) tokenInput.value = String(cfg.token || '');
     const restoreCb = container.querySelector('#sf-restore');
     const restoreBox = container.querySelector('#sf-restore-box');
     const fileWrap = container.querySelector('#sf-file-wrap');
@@ -630,5 +653,5 @@
   });
 
   window.__skinfogeOpen = openWindow;
-  log('Plugin v1.5 loaded', API_BASE);
+  log('Plugin v1.5.1 loaded', API_BASE);
 })();

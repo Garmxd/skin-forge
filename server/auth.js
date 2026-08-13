@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const DATA_DIR = path.join(__dirname, 'data');
+const { DATA_DIR, IS_EPHEMERAL } = require('./data-dir');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 
@@ -168,5 +168,7 @@ module.exports = {
   hashToken,
   users,
   sessions,
-  persist
+  persist,
+  DATA_DIR,
+  IS_EPHEMERAL
 };

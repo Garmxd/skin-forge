@@ -7,26 +7,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const uuidv4 = () => randomUUID();
 
-function resolveDataDir() {
-  const candidates = [
-    path.join(__dirname, 'data'),
-    path.join(process.cwd(), 'server', 'data'),
-    path.join(process.cwd(), 'data'),
-    path.join('/tmp', 'skinforge-data')
-  ];
-  for (const dir of candidates) {
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-      const test = path.join(dir, '.write-test');
-      fs.writeFileSync(test, '1');
-      fs.unlinkSync(test);
-      return dir;
-    } catch (_) {}
-  }
-  return path.join('/tmp', 'skinforge-data');
-}
-
-const DATA_DIR = resolveDataDir();
+const { DATA_DIR, IS_EPHEMERAL } = require('./data-dir');
 const STATS_FILE = path.join(DATA_DIR, 'stats.json');
 
 function loadStats() {
@@ -82,7 +63,8 @@ function getStats() {
     queueLength: getQueueLength(),
     generatedToday: stats.generatedToday || 0,
     total: stats.total || 0,
-    dataDir: DATA_DIR
+    dataDir: DATA_DIR,
+    ephemeralStorage: IS_EPHEMERAL
   };
 }
 

@@ -345,6 +345,7 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
           <div id="statVersion" class="text-2xl font-bold text-primary-400 mt-1">—</div>
         </div>
       </div>
+      <p id="statStorageWarn" class="text-xs text-amber-400/90 mb-2 hidden"></p>
       <button onclick="loadStatus()" class="text-sm text-primary-400 hover:underline">Обновить</button>
     </section>
 
@@ -720,6 +721,16 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
         if (total) total.textContent = data.total ?? 0;
         if (queue) queue.textContent = data.queueLength ?? 0;
         if (ver) ver.textContent = data.version || '—';
+        const warn = document.getElementById('statStorageWarn');
+        if (warn) {
+          if (data.ephemeralStorage) {
+            warn.textContent = 'Хранилище эфемерное (serverless): статистика и сессии могут сбрасываться после простоя или деплоя. Для постоянных данных нужен VPS с диском или внешняя БД.';
+            warn.classList.remove('hidden');
+          } else {
+            warn.textContent = '';
+            warn.classList.add('hidden');
+          }
+        }
       } catch (e) {
         console.error(e);
         showToast('Не удалось загрузить статус: ' + e.message, 'error');
