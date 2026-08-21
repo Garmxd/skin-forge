@@ -240,8 +240,10 @@ function registerMineSkinCompat(app, upload) {
         _user: user
       };
 
-      enqueue(job);
-      res.status(202).json(jobPublic(job));
+      // Обрабатываем сразу в этом запросе (serverless: иначе GET уйдёт на другой инстанс без job)
+      jobs.set(job.id, job);
+      await processJob(job);
+      res.status(job.status === 'completed' ? 200 : 202).json(jobPublic(job));
     } catch (err) {
       console.error('v2/queue error', err);
       res.status(500).json({ success: false, errors: [{ message: err.message }] });
@@ -251,7 +253,7 @@ function registerMineSkinCompat(app, upload) {
   app.get('/v2/queue/:id', (req, res) => {
     const job = jobs.get(req.params.id);
     if (!job) {
-      return res.status(404).json({ success: false, errors: [{ message: 'Job not found' }] });
+      return res.status(404).json({ success: false, job: { id: req.params.id, status: 'failed' }, errors: [{ message: 'Job not found (serverless instance mismatch or expired)' }] });
     }
     res.json(jobPublic(job));
   });
@@ -259,7 +261,7 @@ function registerMineSkinCompat(app, upload) {
   app.get('/v2/queue/:id/status', (req, res) => {
     const job = jobs.get(req.params.id);
     if (!job) {
-      return res.status(404).json({ success: false, errors: [{ message: 'Job not found' }] });
+      return res.status(404).json({ success: false, job: { id: req.params.id, status: 'failed' }, errors: [{ message: 'Job not found (serverless instance mismatch or expired)' }] });
     }
     res.json(jobPublic(job));
   });

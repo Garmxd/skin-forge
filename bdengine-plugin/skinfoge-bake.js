@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         SkinForge Bake
-// @namespace    skinfoge-bake
-// @description  MineSkin → SkinForge intercept + restore original skin
-// @version      1.4
-// @author       SkinForge
+// @name         SkinForge
+// @namespace    skinfoge
+// @description  Alternative for MineSkin. Works a little slower, but without limits
+// @version      1.5
+// @author       TheGarmik
 // ==/UserScript==
 
 (() => {
@@ -13,7 +13,7 @@
 
   // ========== НАСТРОЙКИ (меняй здесь при деплое) ==========
   // Можно с https:// или без — плагин сам добавит https://
-  const API_BASE = 'http://localhost:3000';   // пример: skin-forgese.vercel.app
+  const API_BASE = 'skin-forgese.vercel.app';   // пример: skin-forgese.vercel.app
   const SITE_URL = API_BASE;                  // сайт для входа и токена
   // ========================================================
 
@@ -268,55 +268,142 @@
     return h;
   }
 
+  // Кэш ответов job (serverless: GET может попасть на другой инстанс без job)
+  const jobResultCache = new Map();
+
+  function jsonResponse(obj, status) {
+    return new Response(JSON.stringify(obj), {
+      status: status || 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  async function sleep(ms) {
+    await new Promise((r) => setTimeout(r, ms));
+  }
+
+  async function fetchSkinForge(target, init, retries) {
+    let lastErr;
+    const n = retries == null ? 4 : retries;
+    for (let i = 1; i <= n; i++) {
+      try {
+        return await originalFetch(target, init);
+      } catch (e) {
+        lastErr = e;
+        if (e && e.name === 'AbortError') throw e;
+        log('fetch retry', i, '/', n, e.message || e);
+        if (i < n) await sleep(400 * i);
+      }
+    }
+    throw lastErr || new Error('Failed to fetch');
+  }
+
   window.fetch = async function skinfogeFetch(input, init) {
+    const rawUrl = typeof input === 'string' ? input : (input && input.url) ? input.url : String(input);
+    const intercept = interceptEnabled() && isMineSkinUrl(rawUrl);
+
+    if (!intercept) {
+      return originalFetch(input, init);
+    }
+
     try {
-      const rawUrl = typeof input === 'string' ? input : input?.url ? input.url : String(input);
-      if (interceptEnabled() && isMineSkinUrl(rawUrl)) {
-        const token = getToken();
-        if (!token) {
-          notify('SkinForge: укажи Session Token в панели плагина', 'icon-ban');
-          return new Response(JSON.stringify({
-            success: false,
-            errors: [{ message: 'SkinForge: no session token' }]
-          }), { status: 401, headers: { 'Content-Type': 'application/json' } });
-        }
+      const token = getToken();
+      if (!token) {
+        notify('SkinForge: укажи Session Token в панели плагина', 'icon-ban');
+        return jsonResponse({
+          success: false,
+          errors: [{ message: 'SkinForge: no session token' }]
+        }, 401);
+      }
 
-        const path = new URL(rawUrl, location.href).pathname.replace(/^\/mineskin/, '');
-        const isPostQueue =
-          (init?.method || 'GET').toUpperCase() === 'POST' && /\/v2\/queue\/?$/.test(path);
+      let path = '';
+      try {
+        path = new URL(rawUrl, location.href).pathname.replace(/^\/mineskin/, '');
+      } catch (_) {}
 
-        if (isPostQueue) {
-          await ensureBackupBeforeBatch();
-          onJobSubmitted();
-        }
+      const method = ((init && init.method) || 'GET').toUpperCase();
+      const isPostQueue = method === 'POST' && /\/v2\/queue\/?$/.test(path);
+      const jobIdMatch = path.match(/\/v2\/queue\/([a-f0-9]+)/i);
+      const jobId = jobIdMatch ? jobIdMatch[1] : null;
 
-        const target = rewriteUrl(rawUrl);
-        const headers = mergeHeaders(init && init.headers, {
-          'User-Agent': 'BDEngine-SkinForge-Intercept/1.4',
-          'X-Session-Token': token,
-          Authorization: 'Bearer ' + token
-        });
-        for (const key of [...headers.keys()]) {
-          if (/^mineskin/i.test(key)) headers.delete(key);
+      // GET job: отдать из кэша если сервер «забыл» job (другой serverless-инстанс)
+      if (jobId && method === 'GET' && jobResultCache.has(jobId)) {
+        const cached = jobResultCache.get(jobId);
+        log('Cache hit job', jobId.slice(0, 8), cached.job && cached.job.status);
+        if (cached.job && (cached.job.status === 'completed' || cached.job.status === 'failed')) {
+          onJobFinished(cached.job.status);
         }
-        log('Redirect', rawUrl, '→', target);
-        const res = await originalFetch(target, { ...(init || {}), headers });
-        try {
-          if (/\/v2\/queue\/[a-f0-9]+/i.test(target)) {
-            const clone = res.clone();
-            const j = await clone.json().catch(() => null);
-            const st = j && j.job && j.job.status;
-            if (st === 'completed' || st === 'failed') {
-              onJobFinished(st);
+        return jsonResponse(cached, 200);
+      }
+
+      if (isPostQueue) {
+        await ensureBackupBeforeBatch();
+        onJobSubmitted();
+      }
+
+      const target = rewriteUrl(rawUrl);
+      const headers = mergeHeaders(init && init.headers, {
+        'User-Agent': 'BDEngine-SkinForge-Intercept/1.5',
+        'X-Session-Token': token,
+        Authorization: 'Bearer ' + token
+      });
+      for (const key of [...headers.keys()]) {
+        if (/^mineskin/i.test(key)) headers.delete(key);
+      }
+
+      log('Redirect', rawUrl, '→', target);
+      const res = await fetchSkinForge(target, { ...(init || {}), headers }, 4);
+
+      if (res.status === 401) {
+        notify('SkinForge: сессия истекла — войди снова на сайте и обнови token', 'icon-ban');
+      }
+
+      // кэш POST/GET тел с job
+      try {
+        const clone = res.clone();
+        const j = await clone.json().catch(() => null);
+        if (j && j.job && j.job.id) {
+          const st = j.job.status;
+          if (st === 'completed' || st === 'failed' || st === 'waiting' || st === 'processing') {
+            jobResultCache.set(j.job.id, j);
+            // лимит кэша
+            if (jobResultCache.size > 500) {
+              const first = jobResultCache.keys().next().value;
+              jobResultCache.delete(first);
             }
           }
-        } catch (_) {}
-        return res;
-      }
+          if (st === 'completed' || st === 'failed') {
+            onJobFinished(st);
+          }
+        }
+        // GET 404 Job not found → кэш
+        if (jobId && (res.status === 404 || res.status === 400) && jobResultCache.has(jobId)) {
+          const cached = jobResultCache.get(jobId);
+          log('Server lost job, using cache', jobId.slice(0, 8));
+          if (cached.job && (cached.job.status === 'completed' || cached.job.status === 'failed')) {
+            onJobFinished(cached.job.status);
+          }
+          return jsonResponse(cached, 200);
+        }
+      } catch (_) {}
+
+      return res;
     } catch (e) {
       log('intercept error', e);
+      // НЕ fallback на mineskin.org — будет 400 без их ключа
+      if (e && e.name === 'AbortError') {
+        return jsonResponse({
+          success: false,
+          job: { status: 'failed' },
+          errors: [{ message: 'aborted' }]
+        }, 499);
+      }
+      return jsonResponse({
+        success: false,
+        job: { status: 'failed' },
+        errors: [{ message: 'SkinForge network error: ' + (e && e.message ? e.message : String(e)) }]
+      }, 503);
     }
-    return originalFetch(input, init);
   };
 
   const XO = XMLHttpRequest.prototype.open;
@@ -653,5 +740,5 @@
   });
 
   window.__skinfogeOpen = openWindow;
-  log('Plugin v1.5.1 loaded', API_BASE);
+  log('Plugin v1.5.2 loaded', API_BASE);
 })();
