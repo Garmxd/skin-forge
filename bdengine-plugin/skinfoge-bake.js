@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         SkinForge Bake
-// @namespace    skinfoge-bake
-// @description  MineSkin → SkinForge intercept + restore original skin
+// @name         SkinForge
+// @namespace    skinfoge
+// @description  Alternative for MineSkin. Works a little slower, but without limits
 // @version      1.6
-// @author       SkinForge
+// @author       TheGarmik
 // ==/UserScript==
 
 (() => {
@@ -91,7 +91,7 @@
       err_auth: 'Session expired or invalid. Sign in on SkinForge and paste a new Session Token.',
       err_network: 'Could not reach SkinForge API. Check the connection and try again.',
       err_job: 'Bake job failed: {msg}',
-      err_lock: 'Microsoft may have locked the session. Check account security, wait, then sign in again.',
+      err_lock: 'Microsoft may have locked the session. Wait, then sign in again.',
       err_generic: '{msg}'
     },
     ru: {
@@ -146,7 +146,7 @@
       err_auth: 'Сессия истекла или недействительна. Войди на SkinForge и вставь новый Session Token.',
       err_network: 'Не удалось связаться с API SkinForge. Проверь соединение и повтори.',
       err_job: 'Ошибка запекания: {msg}',
-      err_lock: 'Microsoft мог снести сессию. Проверь безопасность аккаунта, подожди и войди снова.',
+      err_lock: 'Microsoft мог заблокировать сессию. Подожди и войди снова.',
       err_generic: '{msg}'
     }
   });
@@ -672,69 +672,68 @@
       <div style="padding:12px;font-family:system-ui,sans-serif;color:#e2e8f0;box-sizing:border-box;height:100%;overflow:auto">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start">
           <div>
-            <div style="font-size:12px;font-weight:600;margin:0 0 6px;color:#e2e8f0">Подключение</div>
+            <div style="font-size:12px;font-weight:600;margin:0 0 6px;color:#e2e8f0">${escapeHTML(t('conn', 'Connection'))}</div>
             <p style="font-size:10px;color:#94a3b8;margin:0 0 8px;line-height:1.35">
-              Войди на сайте SkinForge и скопируй Session Token из кабинета.
+              ${escapeHTML(t('conn_hint', 'Sign in on the SkinForge site and paste your Session Token from the cabinet.'))}
             </p>
             <a id="sf-site-link" href="${escapeHTML(safeHref(site))}" target="_blank" rel="noopener noreferrer"
               style="display:inline-block;margin:0 0 10px;padding:6px 10px;border-radius:6px;background:#0f766e;color:#fff;text-decoration:none;font-size:11px">
-              Открыть SkinForge → вход и токен
+              ${escapeHTML(t('open_site', 'Open SkinForge → sign in & token'))}
             </a>
             <div id="sf-api-label" style="font-size:10px;color:#64748b;margin:0 0 8px;word-break:break-all"></div>
-            <label style="font-size:10px;color:#94a3b8">Session Token</label>
+            <label style="font-size:10px;color:#94a3b8">${escapeHTML(t('token_label', 'Session Token'))}</label>
             <div style="display:flex;gap:4px;margin:2px 0 4px">
-              <input id="sf-token" type="password" autocomplete="off" value="" placeholder="токен из кабинета"
+              <input id="sf-token" type="password" autocomplete="off" value="" placeholder="${escapeHTML(t('token_ph', 'token from cabinet'))}"
                 style="flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:12px" />
-              <button type="button" id="sf-token-toggle" title="Показать/скрыть"
+              <button type="button" id="sf-token-toggle" title="${escapeHTML(t('token_show', 'Show/hide'))}"
                 style="padding:6px 8px;border-radius:6px;border:0;background:#334155;color:#fff;cursor:pointer;font-size:11px">👁</button>
-              <button type="button" id="sf-paste-token" title="Вставить"
+              <button type="button" id="sf-paste-token" title="${escapeHTML(t('token_paste', 'Paste'))}"
                 style="padding:6px 8px;border-radius:6px;border:0;background:#475569;color:#fff;cursor:pointer;font-size:11px">📋</button>
             </div>
-            <div id="sf-token-status" style="font-size:10px;margin:0 0 8px;color:#64748b">${t('token_none', 'Token not set')}</div>
+            <div id="sf-token-status" style="font-size:10px;margin:0 0 8px;color:#64748b">${escapeHTML(t('token_none', 'Token not set'))}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" id="sf-test"
-                style="padding:6px 10px;border-radius:6px;border:0;background:#1d4ed8;color:#fff;cursor:pointer;font-size:11px">Проверить связь</button>
+                style="padding:6px 10px;border-radius:6px;border:0;background:#1d4ed8;color:#fff;cursor:pointer;font-size:11px">${escapeHTML(t('btn_test', 'Test connection'))}</button>
               <button type="button" id="sf-save"
-                style="padding:6px 10px;border-radius:6px;border:0;background:#334155;color:#fff;cursor:pointer;font-size:11px">${t('btn_save', 'Save')}</button>
+                style="padding:6px 10px;border-radius:6px;border:0;background:#334155;color:#fff;cursor:pointer;font-size:11px">${escapeHTML(t('btn_save', 'Save'))}</button>
               <button type="button" id="sf-restore-now"
-                style="padding:6px 10px;border-radius:6px;border:0;background:#b45309;color:#fff;cursor:pointer;font-size:11px">Вернуть скин сейчас</button>
+                style="padding:6px 10px;border-radius:6px;border:0;background:#b45309;color:#fff;cursor:pointer;font-size:11px">${escapeHTML(t('btn_restore', 'Restore skin now'))}</button>
             </div>
           </div>
-
           <div>
-            <div style="font-size:12px;font-weight:600;margin:0 0 6px;color:#e2e8f0">Опции</div>
+            <div style="font-size:12px;font-weight:600;margin:0 0 6px;color:#e2e8f0">${escapeHTML(t('opts', 'Options'))}</div>
             <label style="display:flex;gap:6px;align-items:flex-start;font-size:11px;margin:0 0 8px;cursor:pointer;line-height:1.3">
               <input id="sf-intercept" type="checkbox" ${cfg.intercept !== false ? 'checked' : ''} style="margin-top:2px" />
-              <span><b>Перехват MineSkin</b><br><span style="color:#94a3b8;font-size:10px">Bake в редакторе → SkinForge</span></span>
+              <span><b>${escapeHTML(t('intercept', 'Intercept BDEngine MineSkin requests'))}</b><br><span style="color:#94a3b8;font-size:10px">${escapeHTML(t('intercept_hint', 'Redirect head baking to SkinForge'))}</span></span>
             </label>
             <label style="display:flex;gap:6px;align-items:flex-start;font-size:11px;margin:0 0 6px;cursor:pointer;line-height:1.3">
               <input id="sf-restore" type="checkbox" ${restoreOn ? 'checked' : ''} style="margin-top:2px" />
-              <span><b>Сохранить оригинальный скин</b><br><span style="color:#94a3b8;font-size:10px">Вернуть вид аккаунта после пачки</span></span>
+              <span><b>${escapeHTML(t('restore', 'Save original skin'))}</b><br><span style="color:#94a3b8;font-size:10px">${escapeHTML(t('restore_hint', 'Restore account look after the batch'))}</span></span>
             </label>
             <div id="sf-restore-box" style="${restoreOn ? '' : 'display:none;'}margin:0 0 10px;padding:8px;border-radius:6px;border:1px solid #1e293b;background:#020617">
               <label style="display:flex;gap:6px;font-size:11px;margin:0 0 4px;cursor:pointer">
                 <input type="radio" name="sf-rmode" value="auto" ${mode === 'auto' ? 'checked' : ''} />
-                <span>Авто — текущий скин с аккаунта</span>
+                <span>${escapeHTML(t('restore_auto', 'Auto — current skin from account'))}</span>
               </label>
               <label style="display:flex;gap:6px;font-size:11px;margin:0 0 6px;cursor:pointer">
                 <input type="radio" name="sf-rmode" value="file" ${mode === 'file' ? 'checked' : ''} />
-                <span>Свой PNG</span>
+                <span>${escapeHTML(t('restore_file', 'Custom PNG'))}</span>
               </label>
               <div id="sf-file-wrap" style="${mode === 'file' ? '' : 'display:none;'}">
                 <input id="sf-restore-file" type="file" accept="image/png" style="width:100%;font-size:11px;color:#cbd5e1" />
               </div>
             </div>
-            <div style="font-size:12px;font-weight:600;margin:0 0 4px;color:#e2e8f0">Ручной bake</div>
+            <div style="font-size:12px;font-weight:600;margin:0 0 4px;color:#e2e8f0">${escapeHTML(t('manual', 'Manual bake'))}</div>
             <select id="sf-variant" style="width:100%;margin:0 0 6px;padding:5px 6px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:11px">
               <option value="classic">classic</option>
               <option value="slim">slim</option>
             </select>
             <input id="sf-file" type="file" accept="image/png" style="width:100%;margin:0 0 6px;font-size:11px;color:#cbd5e1" />
             <button type="button" id="sf-bake"
-              style="padding:6px 10px;border-radius:6px;border:0;background:#16a34a;color:#fff;cursor:pointer;font-size:11px">${t('bake', 'Bake PNG')}</button>
+              style="padding:6px 10px;border-radius:6px;border:0;background:#16a34a;color:#fff;cursor:pointer;font-size:11px">${escapeHTML(t('bake', 'Bake PNG'))}</button>
           </div>
         </div>
-        <div id="sf-status" style="margin-top:10px;font-size:11px;color:#94a3b8">${t('status_ready', 'Ready')}</div>
+        <div id="sf-status" style="margin-top:10px;font-size:11px;color:#94a3b8">${escapeHTML(t('status_ready', 'Ready'))}</div>
         <div id="sf-result" style="margin-top:4px;font-size:10px;word-break:break-all;color:#86efac;max-height:48px;overflow:auto"></div>
       </div>
     `;

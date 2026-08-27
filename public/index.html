@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -52,14 +52,33 @@
         </div>
       </div>
       <nav class="hidden sm:flex items-center gap-5 text-sm">
-        <button onclick="showTab('generate')" data-tab="generate" class="tab-btn tab-active hover:text-primary-400 transition">Генератор</button>
-        <button onclick="showTab('api')" data-tab="api" class="tab-btn hover:text-primary-400 transition">API</button>
-        <button onclick="showTab('cabinet')" data-tab="cabinet" class="tab-btn hover:text-primary-400 transition">Кабинет</button>
-        <button onclick="showTab('status')" data-tab="status" class="tab-btn hover:text-primary-400 transition">Статус</button>
-        <button onclick="showTab('faq')" data-tab="faq" class="tab-btn hover:text-primary-400 transition">FAQ</button>
+        <button onclick="showTab('generate')" data-tab="generate" data-i18n="nav_generate" class="tab-btn tab-active hover:text-primary-400 transition">Generate</button>
+        <button onclick="showTab('api')" data-tab="api" data-i18n="nav_api" class="tab-btn hover:text-primary-400 transition">API</button>
+        <button onclick="showTab('cabinet')" data-tab="cabinet" data-i18n="nav_cabinet" class="tab-btn hover:text-primary-400 transition">Cabinet</button>
+        <button onclick="showTab('status')" data-tab="status" data-i18n="nav_status" class="tab-btn hover:text-primary-400 transition">Status</button>
+        <button onclick="showTab('faq')" data-tab="faq" data-i18n="nav_faq" class="tab-btn hover:text-primary-400 transition">FAQ</button>
       </nav>
-      <div id="auth-area" class="flex items-center gap-2">
-        <button onclick="loginMicrosoft()" class="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium">Войти</button>
+      <div class="flex items-center gap-2">
+        <div class="relative" id="lang-wrap">
+          <button type="button" id="lang-btn" onclick="toggleLangMenu()"
+            class="flex items-center gap-1.5 bg-dark-800 border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 py-1.5 text-sm transition"
+            title="Language">
+            <span id="lang-flag" class="text-base leading-none">🇬🇧</span>
+            <span id="lang-code" class="text-xs text-slate-300 font-medium">EN</span>
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="lang-menu" class="hidden absolute right-0 mt-1.5 w-44 bg-dark-900 border border-slate-700 rounded-xl shadow-xl overflow-hidden z-50">
+            <button type="button" onclick="setLang('en')" class="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-dark-800 text-left">
+              <span class="text-base">🇬🇧</span><span>English</span>
+            </button>
+            <button type="button" onclick="setLang('ru')" class="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-dark-800 text-left">
+              <span class="text-base">🇷🇺</span><span>Русский</span>
+            </button>
+          </div>
+        </div>
+        <div id="auth-area" class="flex items-center gap-2">
+          <button onclick="loginMicrosoft()" data-i18n="btn_login" class="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium">Sign in</button>
+        </div>
       </div>
     </div>
   </header>
@@ -70,22 +89,22 @@
     <section id="tab-generate" class="tab-content">
       <div class="grid lg:grid-cols-2 gap-6">
         <div class="bg-dark-900 border border-slate-800 rounded-2xl p-5">
-          <h2 class="text-lg font-semibold mb-4">Загрузить скин</h2>
+          <h2 class="text-lg font-semibold mb-4" data-i18n="gen_title">Upload skin</h2>
           <div id="dropzone" class="border-2 border-dashed border-slate-700 hover:border-primary-500 rounded-xl p-6 text-center cursor-pointer transition mb-4"
                onclick="document.getElementById('fileInput').click()">
             <div class="text-3xl mb-1">🖼️</div>
-            <p class="text-slate-400 text-sm">Перетащите PNG или нажмите</p>
-            <p class="text-xs text-slate-500 mt-1">Только 64×64 или 64×32</p>
+            <p class="text-slate-400 text-sm" data-i18n="gen_drop">Drop a PNG or click</p>
+            <p class="text-xs text-slate-500 mt-1" data-i18n="gen_size">64×64 or 64×32 only</p>
             <input type="file" id="fileInput" accept="image/png" class="hidden" onchange="handleFile(event)">
           </div>
           <div class="mb-3">
-            <label class="block text-xs text-slate-400 mb-1">Или URL</label>
+            <label class="block text-xs text-slate-400 mb-1" data-i18n="gen_url">Or URL</label>
             <input id="urlInput" type="text" placeholder="https://..."
                    class="w-full bg-dark-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary-500">
           </div>
           <div class="grid grid-cols-2 gap-3 mb-5">
             <div>
-              <label class="block text-xs text-slate-400 mb-1">Модель</label>
+              <label class="block text-xs text-slate-400 mb-1" data-i18n="gen_model">Model</label>
               <select id="variant" class="w-full bg-dark-800 border border-slate-700 rounded-lg px-3 py-2 text-sm">
                 <option value="classic">Classic</option>
                 <option value="slim">Slim</option>
@@ -99,7 +118,7 @@
           </div>
           <button onclick="generateSkin()" id="generateBtn"
                   class="w-full bg-primary-600 hover:bg-primary-500 disabled:opacity-50 text-white font-medium py-2.5 rounded-xl transition flex items-center justify-center gap-2">
-            <span id="btnText">Сгенерировать</span>
+            <span id="btnText" data-i18n="gen_run">Generate</span>
             <svg id="spinner" class="hidden animate-spin h-4 w-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
           </button>
           <p class="text-[11px] text-slate-500 mt-3">Нужен вход. Скин на вашем аккаунте будет временно изменён.</p>
@@ -320,7 +339,7 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
               <button type="button" onclick="revealAndCopyApiKey()" class="text-xs text-primary-400 hover:underline">Копировать</button>
             </div>
           </div>
-          <button onclick="logout()" class="text-sm text-red-400 hover:underline">Выйти</button>
+          <button onclick="logout()" class="text-sm text-red-400 hover:underline" data-i18n="btn_logout">Sign out</button>
         </div>
       </div>
     </section>
@@ -329,28 +348,28 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
     <section id="tab-status" class="tab-content hidden">
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
         <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-slate-400 text-xs">Очередь</div>
+          <div class="text-slate-400 text-xs" data-i18n="st_queue">Queue</div>
           <div id="statQueue" class="text-2xl font-bold text-amber-400 mt-1">—</div>
         </div>
         <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-slate-400 text-xs">Сегодня</div>
+          <div class="text-slate-400 text-xs" data-i18n="st_today">Today</div>
           <div id="statToday" class="text-2xl font-bold text-sky-400 mt-1">—</div>
         </div>
         <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-slate-400 text-xs">Всего</div>
+          <div class="text-slate-400 text-xs" data-i18n="st_total">Total</div>
           <div id="statTotal" class="text-2xl font-bold text-emerald-400 mt-1">—</div>
         </div>
         <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-slate-400 text-xs">Версия</div>
+          <div class="text-slate-400 text-xs" data-i18n="st_version">Version</div>
           <div id="statVersion" class="text-2xl font-bold text-primary-400 mt-1">—</div>
         </div>
       </div>
-      <button onclick="loadStatus()" class="text-sm text-primary-400 hover:underline">Обновить</button>
+      <button onclick="loadStatus()" class="text-sm text-primary-400 hover:underline" data-i18n="st_refresh">Refresh</button>
     </section>
 
     <section id="tab-faq" class="tab-content hidden">
       <div class="bg-dark-900 border border-slate-800 rounded-2xl p-5 max-w-3xl space-y-4">
-        <h2 class="text-lg font-semibold">FAQ</h2>
+        <h2 class="text-lg font-semibold" data-i18n="faq_title">FAQ</h2>
         <details class="border border-slate-800 rounded-xl p-4" open>
           <summary class="font-medium cursor-pointer text-primary-400">Насколько это безопасно для Minecraft-аккаунта?</summary>
           <p class="mt-2 text-sm text-slate-400 leading-relaxed">
@@ -425,6 +444,95 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
       }, 3500);
     }
 
+
+    const I18N = {
+      en: {
+        nav_generate: 'Generate', nav_api: 'API', nav_cabinet: 'Cabinet', nav_status: 'Status', nav_faq: 'FAQ',
+        btn_login: 'Sign in', btn_logout: 'Sign out',
+        gen_title: 'Upload skin', gen_drop: 'Drop a PNG or click', gen_size: '64×64 or 64×32 only',
+        gen_url: 'Or URL', gen_model: 'Model', gen_run: 'Generate',
+        tagline: 'Own-account skin API',
+        cab_guest: 'Sign in to get a Session Token for the API and plugin.',
+        cab_token: 'Session token (for API) — never share it',
+        cab_show: 'Show', cab_hide: 'Hide', cab_copy: 'Copy',
+        st_queue: 'Queue', st_today: 'Today', st_total: 'Total', st_version: 'Version', st_refresh: 'Refresh',
+        faq_title: 'FAQ',
+        toast_login_ok: 'Signed in · ',
+        toast_login_err: 'Sign-in error: ',
+        toast_err: 'Error: ',
+        login_open: 'Open the Microsoft page and enter the code',
+        login_wait: 'Waiting for confirmation…'
+      },
+      ru: {
+        nav_generate: 'Генератор', nav_api: 'API', nav_cabinet: 'Кабинет', nav_status: 'Статус', nav_faq: 'FAQ',
+        btn_login: 'Войти', btn_logout: 'Выйти',
+        gen_title: 'Загрузить скин', gen_drop: 'Перетащите PNG или нажмите', gen_size: 'Только 64×64 или 64×32',
+        gen_url: 'Или URL', gen_model: 'Модель', gen_run: 'Сгенерировать',
+        tagline: 'Own-account skin API',
+        cab_guest: 'Войдите, чтобы получить Session Token для API и плагина.',
+        cab_token: 'Session token (для API) — никому не показывай',
+        cab_show: 'Показать', cab_hide: 'Скрыть', cab_copy: 'Копировать',
+        st_queue: 'Очередь', st_today: 'Сегодня', st_total: 'Всего', st_version: 'Версия', st_refresh: 'Обновить',
+        faq_title: 'FAQ',
+        toast_login_ok: 'Вход выполнен · ',
+        toast_login_err: 'Ошибка входа: ',
+        toast_err: 'Ошибка: ',
+        login_open: 'Открой страницу Microsoft и введи код',
+        login_wait: 'Ожидание подтверждения…'
+      }
+    };
+
+    function getLang() {
+      const s = localStorage.getItem('sf_lang');
+      if (s === 'en' || s === 'ru') return s;
+      const nav = (navigator.language || 'en').toLowerCase();
+      return nav.startsWith('ru') ? 'ru' : 'en';
+    }
+
+    function tt(key) {
+      const lang = getLang();
+      return (I18N[lang] && I18N[lang][key]) || (I18N.en && I18N.en[key]) || key;
+    }
+
+    function toggleLangMenu() {
+      document.getElementById('lang-menu').classList.toggle('hidden');
+    }
+
+    function setLang(lang) {
+      localStorage.setItem('sf_lang', lang);
+      document.getElementById('lang-menu').classList.add('hidden');
+      applyI18n();
+    }
+
+    function applyI18n() {
+      const lang = getLang();
+      document.documentElement.lang = lang;
+      const flag = document.getElementById('lang-flag');
+      const code = document.getElementById('lang-code');
+      if (flag) flag.textContent = lang === 'ru' ? '🇷🇺' : '🇬🇧';
+      if (code) code.textContent = lang === 'ru' ? 'RU' : 'EN';
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        const val = tt(key);
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+          if (el.placeholder !== undefined) el.placeholder = val;
+        } else {
+          el.textContent = val;
+        }
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+        el.placeholder = tt(el.getAttribute('data-i18n-placeholder'));
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('lang-wrap');
+      if (wrap && !wrap.contains(e.target)) {
+        document.getElementById('lang-menu')?.classList.add('hidden');
+      }
+    });
+
+
     function showTab(name) {
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
       document.getElementById('tab-' + name).classList.remove('hidden');
@@ -477,9 +585,9 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
         area.innerHTML = `
           <span class="text-sm text-slate-300 hidden sm:inline">${currentUser.username}</span>
           <button onclick="showTab('cabinet')" class="text-sm text-primary-400 hover:underline">Кабинет</button>
-          <button onclick="logout()" class="text-sm text-slate-400 hover:text-red-400">Выйти</button>`;
+          <button onclick="logout()" class="text-sm text-slate-400 hover:text-red-400" data-i18n="btn_logout">Sign out</button>`;
       } else {
-        area.innerHTML = `<button onclick="loginMicrosoft()" class="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium">Войти</button>`;
+        area.innerHTML = `<button onclick="loginMicrosoft()" data-i18n="btn_login" class="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium">${tt('btn_login')}</button>`;
       }
     }
 
@@ -505,19 +613,19 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
               localStorage.setItem('sf_token', j.token);
               hideDeviceModal();
               updateAuthUI();
-              showToast('Вход выполнен · ' + (j.user?.username || 'OK'), 'ok');
+              showToast(tt('toast_login_ok') + (j.user?.username || 'OK'), 'ok');
               return;
             }
             hideDeviceModal();
-            showToast('Ошибка входа: ' + (j.error || j.status), 'error');
+            showToast(tt('toast_login_err') + (j.error || j.status), 'error');
           } catch (e) {
             hideDeviceModal();
-            showToast('Ошибка: ' + e.message, 'error');
+            showToast(tt('toast_err') + e.message, 'error');
           }
         };
         setTimeout(poll, 500);
       } catch (e) {
-        showToast('Ошибка: ' + e.message, 'error');
+        showToast(tt('toast_err') + e.message, 'error');
       }
     }
 
@@ -666,7 +774,7 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
       } finally {
         btn.disabled = false;
         spinner.classList.add('hidden');
-        btnText.textContent = 'Сгенерировать';
+        btnText.textContent = tt('gen_run');
       }
     }
 
