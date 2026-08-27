@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         SkinForge
-// @namespace    skinfoge
-// @description  Alternative for MineSkin. Works a little slower, but without limits
-// @version      1.5
-// @author       TheGarmik
+// @name         SkinForge Bake
+// @namespace    skinfoge-bake
+// @description  MineSkin → SkinForge intercept + restore original skin
+// @version      1.6
+// @author       SkinForge
 // ==/UserScript==
 
 (() => {
@@ -39,11 +39,156 @@
 
 
   editorAPI?.registerTranslations?.(NS, {
-    en: { button: 'SkinForge', title: 'SkinForge' },
-    ru: { button: 'SkinForge', title: 'SkinForge' }
+    en: {
+      button: 'SkinForge',
+      title: 'SkinForge',
+      conn: 'Connection',
+      conn_hint: 'Sign in on the SkinForge site and paste your Session Token from the cabinet.',
+      open_site: 'Open SkinForge → sign in & token',
+      token_label: 'Session Token',
+      token_ph: 'token from cabinet',
+      token_show: 'Show/hide',
+      token_paste: 'Paste',
+      token_none: 'Token not set',
+      token_checking: 'Checking token…',
+      token_ok: '✓ Token valid · {name}',
+      token_bad: '✗ Invalid token — sign in again on SkinForge',
+      token_err: '✗ Error: {msg}',
+      token_offline: '✗ API unavailable: {msg}',
+      btn_test: 'Test connection',
+      btn_save: 'Save',
+      btn_restore: 'Restore skin now',
+      opts: 'Options',
+      intercept: 'Intercept BDEngine MineSkin requests',
+      intercept_hint: 'Redirect head baking to SkinForge',
+      restore: 'Save original skin',
+      restore_hint: 'Restore account look after the batch',
+      restore_auto: 'Auto — current skin from account',
+      restore_file: 'Custom PNG',
+      manual: 'Manual bake',
+      bake: 'Bake PNG',
+      status_ready: 'Ready',
+      status_saved: 'Settings saved',
+      status_pasted: 'Pasted from clipboard',
+      status_api_ok: 'API reachable ✓',
+      status_api_fail: 'No connection: {msg}',
+      status_baking: 'Baking…',
+      status_done: 'Done',
+      status_done_clip: 'Done — value copied',
+      status_error: 'Error: {msg}',
+      status_job: 'Status: {st} ({n}s)',
+      notify_saved: 'SkinForge: settings saved',
+      notify_no_token: 'SkinForge: set Session Token in the plugin panel',
+      notify_session: 'SkinForge: session expired — sign in again and update the token',
+      notify_rate: 'SkinForge: Microsoft/Mojang rate limit — wait a few minutes, use smaller batches',
+      notify_lock: 'SkinForge: Microsoft may have locked the account — check account security, wait, then sign in again',
+      notify_network: 'SkinForge: network error talking to API — retry later',
+      notify_restore: 'SkinForge: restoring original skin…',
+      notify_restore_ok: 'SkinForge: account skin restored',
+      notify_restore_fail: 'SkinForge: could not restore skin — {msg}',
+      notify_restore_png: 'SkinForge: choose a PNG for skin restore in the panel',
+      err_rate: 'Rate limited by Microsoft/Mojang (too many skin changes). Wait 5–15 minutes and continue with smaller batches.',
+      err_auth: 'Session expired or invalid. Sign in on SkinForge and paste a new Session Token.',
+      err_network: 'Could not reach SkinForge API. Check the connection and try again.',
+      err_job: 'Bake job failed: {msg}',
+      err_lock: 'Microsoft may have locked the session. Check account security, wait, then sign in again.',
+      err_generic: '{msg}'
+    },
+    ru: {
+      button: 'SkinForge',
+      title: 'SkinForge',
+      conn: 'Подключение',
+      conn_hint: 'Войди на сайте SkinForge и скопируй Session Token из кабинета.',
+      open_site: 'Открыть SkinForge → вход и токен',
+      token_label: 'Session Token',
+      token_ph: 'токен из кабинета',
+      token_show: 'Показать/скрыть',
+      token_paste: 'Вставить',
+      token_none: 'Токен не указан',
+      token_checking: 'Проверка токена…',
+      token_ok: '✓ Токен действителен · {name}',
+      token_bad: '✗ Токен недействителен — войди снова на сайте SkinForge',
+      token_err: '✗ Ошибка: {msg}',
+      token_offline: '✗ API недоступен: {msg}',
+      btn_test: 'Проверить связь',
+      btn_save: 'Сохранить',
+      btn_restore: 'Вернуть скин сейчас',
+      opts: 'Опции',
+      intercept: 'Перехват MineSkin-запросов BDEngine',
+      intercept_hint: 'Запекание голов через SkinForge',
+      restore: 'Сохранить оригинальный скин',
+      restore_hint: 'Вернуть вид аккаунта после пачки',
+      restore_auto: 'Авто — текущий скин с аккаунта',
+      restore_file: 'Свой PNG',
+      manual: 'Ручной bake',
+      bake: 'Bake PNG',
+      status_ready: 'Готово',
+      status_saved: 'Настройки сохранены',
+      status_pasted: 'Вставлено из буфера',
+      status_api_ok: 'API доступен ✓',
+      status_api_fail: 'Нет связи: {msg}',
+      status_baking: 'Запекание…',
+      status_done: 'Готово',
+      status_done_clip: 'Готово — value в буфере',
+      status_error: 'Ошибка: {msg}',
+      status_job: 'Статус: {st} ({n}s)',
+      notify_saved: 'SkinForge: настройки сохранены',
+      notify_no_token: 'SkinForge: укажи Session Token в панели плагина',
+      notify_session: 'SkinForge: сессия истекла — войди снова на сайте и обнови token',
+      notify_rate: 'SkinForge: лимит Microsoft/Mojang — подожди несколько минут, пеки меньшими пачками',
+      notify_lock: 'SkinForge: Microsoft мог заблокировать аккаунт — проверь безопасность аккаунта, подожди и войди снова',
+      notify_network: 'SkinForge: сетевая ошибка API — попробуй позже',
+      notify_restore: 'SkinForge: возвращаю оригинальный скин…',
+      notify_restore_ok: 'SkinForge: скин аккаунта восстановлен',
+      notify_restore_fail: 'SkinForge: не удалось вернуть скин — {msg}',
+      notify_restore_png: 'SkinForge: выбери PNG для возврата скина в панели',
+      err_rate: 'Лимит Microsoft/Mojang (слишком много смен скина). Подожди 5–15 минут и продолжай меньшими пачками.',
+      err_auth: 'Сессия истекла или недействительна. Войди на SkinForge и вставь новый Session Token.',
+      err_network: 'Не удалось связаться с API SkinForge. Проверь соединение и повтори.',
+      err_job: 'Ошибка запекания: {msg}',
+      err_lock: 'Microsoft мог снести сессию. Проверь безопасность аккаунта, подожди и войди снова.',
+      err_generic: '{msg}'
+    }
   });
-  const t = (key, fallback) => (window.gT ? gT(`${NS}.${key}`, fallback) : fallback);
+  const t = (key, fallback, vars) => {
+    let s = window.gT ? gT(`${NS}.${key}`, fallback) : fallback;
+    if (vars && typeof s === 'string') {
+      Object.keys(vars).forEach((k) => {
+        s = s.split('{' + k + '}').join(String(vars[k] ?? ''));
+      });
+    }
+    return s;
+  };
   const notify = (text, icon = 'icon-user') => editor?.gui?.notify?.createNotify?.(escapeHTML(text), icon);
+
+  /** Классификация ошибок API / сети для понятных сообщений */
+  function classifyError(msg, status) {
+    const m = String(msg || '');
+    const st = Number(status) || 0;
+    if (st === 401 || /401|unauthorized|session expired|invalid token|X-Session-Token/i.test(m)) {
+      return { kind: 'auth', text: t('err_auth', 'Session expired or invalid. Sign in on SkinForge and paste a new Session Token.') };
+    }
+    if (st === 429 || /429|rate limit|too many|смен[аы] скина не удалась \(429\)/i.test(m)) {
+      return { kind: 'rate', text: t('err_rate', 'Rate limited by Microsoft/Mojang (too many skin changes). Wait 5–15 minutes and continue with smaller batches.') };
+    }
+    if (/lock|suspend|blocked|forbidden|403|bruteforce|unusual activity/i.test(m)) {
+      return { kind: 'lock', text: t('err_lock', 'Microsoft may have locked the account. Check account security, wait, then sign in again.') };
+    }
+    if (/failed to fetch|network|ECONN|timeout|503|502/i.test(m) || st === 503 || st === 502) {
+      return { kind: 'network', text: t('err_network', 'Could not reach SkinForge API. Check the connection and try again.') };
+    }
+    return { kind: 'other', text: t('err_generic', '{msg}', { msg: m || ('HTTP ' + st) }) };
+  }
+
+  function notifyClassified(msg, status) {
+    const c = classifyError(msg, status);
+    if (c.kind === 'auth') notify(t('notify_session', 'SkinForge: session expired — sign in again and update the token'), 'icon-ban');
+    else if (c.kind === 'rate') notify(t('notify_rate', 'SkinForge: Microsoft/Mojang rate limit — wait a few minutes, use smaller batches'), 'icon-ban');
+    else if (c.kind === 'lock') notify(t('notify_lock', 'SkinForge: Microsoft may have locked the account — check account security, wait, then sign in again'), 'icon-ban');
+    else if (c.kind === 'network') notify(t('notify_network', 'SkinForge: network error talking to API — retry later'), 'icon-ban');
+    else notify('SkinForge: ' + c.text, 'icon-ban');
+    return c;
+  }
 
   function loadCfg() {
     try { return JSON.parse(localStorage.getItem('skinfoge_cfg') || '{}'); }
@@ -166,7 +311,7 @@
     restoreInFlight = true;
     try {
       log('Restore start', reason, mode);
-      notify('SkinForge: возвращаю оригинальный скин…', 'icon-user');
+      notify(t('notify_restore', 'SkinForge: restoring original skin…'), 'icon-user');
       let ok = false;
       if (mode === 'file') {
         const b64 = localStorage.getItem('skinfoge_restore_png');
@@ -207,14 +352,14 @@
         }
       }
       if (ok) {
-        notify('SkinForge: скин аккаунта восстановлен', 'icon-save');
+        notify(t('notify_restore_ok', 'SkinForge: account skin restored'), 'icon-save');
         log('Restore OK');
         backupDone = false;
         batchActive = false;
       }
     } catch (e) {
       log('Restore error', e);
-      notify('SkinForge: не удалось вернуть скин — ' + (e.message || e), 'icon-ban');
+      notify(t('notify_restore_fail', 'SkinForge: could not restore skin — {msg}', { msg: e.message || e }), 'icon-ban');
     } finally {
       restoreInFlight = false;
     }
@@ -225,7 +370,7 @@
     if (restoreMode() === 'file') {
       if (!localStorage.getItem('skinfoge_restore_png')) {
         log('File restore mode but no PNG stored');
-        notify('SkinForge: выбери PNG для возврата скина в панели', 'icon-ban');
+        notify(t('notify_restore_png', 'SkinForge: choose a PNG for skin restore in the panel'), 'icon-ban');
         return;
       }
       backupDone = true;
@@ -309,7 +454,7 @@
     try {
       const token = getToken();
       if (!token) {
-        notify('SkinForge: укажи Session Token в панели плагина', 'icon-ban');
+        notify(t('notify_no_token', 'SkinForge: set Session Token in the plugin panel'), 'icon-ban');
         return jsonResponse({
           success: false,
           errors: [{ message: 'SkinForge: no session token' }]
@@ -354,8 +499,13 @@
       log('Redirect', rawUrl, '→', target);
       const res = await fetchSkinForge(target, { ...(init || {}), headers }, 4);
 
-      if (res.status === 401) {
-        notify('SkinForge: сессия истекла — войди снова на сайте и обнови token', 'icon-ban');
+      if (res.status === 401 || res.status === 429 || res.status >= 500) {
+        let bodyMsg = '';
+        try {
+          const j = await res.clone().json();
+          bodyMsg = (j && (j.error || (j.errors && j.errors[0] && j.errors[0].message))) || '';
+        } catch (_) {}
+        notifyClassified(bodyMsg || ('HTTP ' + res.status), res.status);
       }
 
       // кэш POST/GET тел с job
@@ -374,6 +524,10 @@
           }
           if (st === 'completed' || st === 'failed') {
             onJobFinished(st);
+            if (st === 'failed') {
+              const em = j.error || (j.errors && j.errors[0] && j.errors[0].message) || 'job failed';
+              notifyClassified(em, /429/.test(String(em)) ? 429 : 0);
+            }
           }
         }
         // GET 404 Job not found → кэш
@@ -398,10 +552,12 @@
           errors: [{ message: 'aborted' }]
         }, 499);
       }
+      const netMsg = 'SkinForge network error: ' + (e && e.message ? e.message : String(e));
+      notifyClassified(netMsg, 503);
       return jsonResponse({
         success: false,
         job: { status: 'failed' },
-        errors: [{ message: 'SkinForge network error: ' + (e && e.message ? e.message : String(e)) }]
+        errors: [{ message: netMsg }]
       }, 503);
     }
   };
@@ -431,41 +587,42 @@
   async function validateTokenField(tokenInput, statusNode) {
     const token = (tokenInput.value || '').trim();
     if (!token) {
-      statusNode.textContent = 'Токен не указан';
+      statusNode.textContent = t('token_none', 'Token not set');
       statusNode.style.color = '#64748b';
       return;
     }
-    statusNode.textContent = 'Проверка токена…';
+    statusNode.textContent = t('token_checking', 'Checking token…');
     statusNode.style.color = '#94a3b8';
     try {
       const url = getApiBase() + '/v1/auth/me';
       const r = await originalFetch(url, {
         headers: {
-          'User-Agent': 'BDEngine-SkinForge-Plugin/1.4',
+          'User-Agent': 'BDEngine-SkinForge-Plugin/1.6',
           'X-Session-Token': token,
           Authorization: 'Bearer ' + token
         }
       });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j.success && j.user) {
-        statusNode.textContent = '✓ Токен действителен · ' + (j.user.username || 'OK');
+        statusNode.textContent = t('token_ok', '✓ Token valid · {name}', { name: j.user.username || 'OK' });
         statusNode.style.color = '#4ade80';
       } else if (r.status === 401) {
-        statusNode.textContent = '✗ Токен недействителен — войди снова на сайте SkinForge';
+        statusNode.textContent = t('token_bad', '✗ Invalid token — sign in again on SkinForge');
         statusNode.style.color = '#f87171';
+        notifyClassified('unauthorized', 401);
       } else {
-        statusNode.textContent = '✗ Ошибка: ' + (j.error || ('HTTP ' + r.status));
+        statusNode.textContent = t('token_err', '✗ Error: {msg}', { msg: j.error || ('HTTP ' + r.status) });
         statusNode.style.color = '#f87171';
       }
     } catch (e) {
-      statusNode.textContent = '✗ API недоступен: ' + e.message;
+      statusNode.textContent = t('token_offline', '✗ API unavailable: {msg}', { msg: e.message });
       statusNode.style.color = '#f87171';
     }
   }
 
   function scheduleTokenCheck(tokenInput, statusNode) {
     if (tokenCheckTimer) clearTimeout(tokenCheckTimer);
-    statusNode.textContent = 'Проверка токена…';
+    statusNode.textContent = t('token_checking', 'Checking token…');
     statusNode.style.color = '#94a3b8';
     tokenCheckTimer = setTimeout(() => validateTokenField(tokenInput, statusNode), 450);
   }
@@ -489,7 +646,7 @@
       const pr = await apiFetch('/v2/queue/' + jobId);
       const pj = await pr.json();
       const st = pj.job?.status;
-      setStatus('Статус: ' + st + ' (' + (i + 1) + 's)');
+      setStatus(t('status_job', 'Status: {st} ({n}s)', { st: st, n: i + 1 }));
       if (st === 'completed') {
         onJobFinished('completed');
         const value = pj.skin?.texture?.data?.value || pj.data?.texture?.value;
@@ -533,12 +690,12 @@
               <button type="button" id="sf-paste-token" title="Вставить"
                 style="padding:6px 8px;border-radius:6px;border:0;background:#475569;color:#fff;cursor:pointer;font-size:11px">📋</button>
             </div>
-            <div id="sf-token-status" style="font-size:10px;margin:0 0 8px;color:#64748b">Токен не проверен</div>
+            <div id="sf-token-status" style="font-size:10px;margin:0 0 8px;color:#64748b">${t('token_none', 'Token not set')}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" id="sf-test"
                 style="padding:6px 10px;border-radius:6px;border:0;background:#1d4ed8;color:#fff;cursor:pointer;font-size:11px">Проверить связь</button>
               <button type="button" id="sf-save"
-                style="padding:6px 10px;border-radius:6px;border:0;background:#334155;color:#fff;cursor:pointer;font-size:11px">Сохранить</button>
+                style="padding:6px 10px;border-radius:6px;border:0;background:#334155;color:#fff;cursor:pointer;font-size:11px">${t('btn_save', 'Save')}</button>
               <button type="button" id="sf-restore-now"
                 style="padding:6px 10px;border-radius:6px;border:0;background:#b45309;color:#fff;cursor:pointer;font-size:11px">Вернуть скин сейчас</button>
             </div>
@@ -574,10 +731,10 @@
             </select>
             <input id="sf-file" type="file" accept="image/png" style="width:100%;margin:0 0 6px;font-size:11px;color:#cbd5e1" />
             <button type="button" id="sf-bake"
-              style="padding:6px 10px;border-radius:6px;border:0;background:#16a34a;color:#fff;cursor:pointer;font-size:11px">Bake PNG</button>
+              style="padding:6px 10px;border-radius:6px;border:0;background:#16a34a;color:#fff;cursor:pointer;font-size:11px">${t('bake', 'Bake PNG')}</button>
           </div>
         </div>
-        <div id="sf-status" style="margin-top:10px;font-size:11px;color:#94a3b8">Готово</div>
+        <div id="sf-status" style="margin-top:10px;font-size:11px;color:#94a3b8">${t('status_ready', 'Ready')}</div>
         <div id="sf-result" style="margin-top:4px;font-size:10px;word-break:break-all;color:#86efac;max-height:48px;overflow:auto"></div>
       </div>
     `;
@@ -620,7 +777,7 @@
         input.value = text.trim();
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
-        setStatus('Вставлено из буфера');
+        setStatus(t('status_pasted', 'Pasted from clipboard'));
       } catch {
         const text = window.prompt('Вставь текст:', '');
         if (text != null) {
@@ -652,8 +809,8 @@
 
     container.querySelector('#sf-save').onclick = () => {
       persist();
-      setStatus('Настройки сохранены');
-      notify('SkinForge: настройки сохранены', 'icon-save');
+      setStatus(t('status_saved', 'Settings saved'));
+      notify(t('notify_saved', 'SkinForge: settings saved'), 'icon-save');
       validateTokenField(tokenInput, tokenStatus);
     };
 
@@ -673,9 +830,9 @@
         persist();
         const r = await originalFetch(getApiBase() + '/health');
         const j = await r.json();
-        setStatus(r.ok ? 'API доступен ✓' : 'HTTP ' + r.status);
+        setStatus(r.ok ? t('status_api_ok', 'API reachable ✓') : ('HTTP ' + r.status));
       } catch (e) {
-        setStatus('Нет связи: ' + e.message);
+        setStatus(t('status_api_fail', 'No connection: {msg}', { msg: e.message }));
       }
     };
 
@@ -684,18 +841,18 @@
         persist();
         const file = container.querySelector('#sf-file').files[0];
         if (!file) throw new Error('Выбери PNG');
-        setStatus('Запекание…');
+        setStatus(t('status_baking', 'Baking…'));
         resultEl.textContent = '';
         const out = await queueSkin({ file, variant: container.querySelector('#sf-variant').value });
         resultEl.textContent = (out.value || '').slice(0, 100) + '…';
         try {
           await navigator.clipboard.writeText(out.value);
-          setStatus('Готово — value в буфере');
+          setStatus(t('status_done_clip', 'Done — value copied'));
         } catch {
-          setStatus('Готово');
+          setStatus(t('status_done', 'Done'));
         }
       } catch (e) {
-        setStatus('Ошибка: ' + e.message);
+        { const c = classifyError(e.message); setStatus(t('status_error', 'Error: {msg}', { msg: c.text })); notifyClassified(e.message); }
       }
     };
   }
@@ -740,5 +897,5 @@
   });
 
   window.__skinfogeOpen = openWindow;
-  log('Plugin v1.5.2 loaded', API_BASE);
+  log('Plugin v1.6 loaded', API_BASE);
 })();
