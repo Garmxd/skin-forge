@@ -67,6 +67,10 @@
       restore_file: 'Custom PNG',
       manual: 'Manual bake',
       bake: 'Bake PNG',
+      delay_enable: 'Custom delay between skins',
+      delay_hint: 'Slower batches reduce Microsoft account locks. Built-in default is ~{sec}s.',
+      delay_label: 'Delay (seconds)',
+      delay_rec: 'Recommended: 5–15. Min {min}, max {max}.',
       status_ready: 'Ready',
       status_saved: 'Settings saved',
       status_pasted: 'Pasted from clipboard',
@@ -91,7 +95,7 @@
       err_auth: 'Session expired or invalid. Sign in on SkinForge and paste a new Session Token.',
       err_network: 'Could not reach SkinForge API. Check the connection and try again.',
       err_job: 'Bake job failed: {msg}',
-      err_lock: 'Microsoft may have locked the session. Wait, then sign in again.',
+      err_lock: 'Microsoft may have locked the account. Check account security, wait, then sign in again.',
       err_generic: '{msg}'
     },
     ru: {
@@ -122,6 +126,10 @@
       restore_file: 'Свой PNG',
       manual: 'Ручной bake',
       bake: 'Bake PNG',
+      delay_enable: 'Своя задержка между скинами',
+      delay_hint: 'Большая пауза реже ловит блокировки Microsoft. Сейчас по умолчанию ~{sec} с.',
+      delay_label: 'Задержка (секунды)',
+      delay_rec: 'Рекомендуется: 5–15. Мин. {min}, макс. {max}.',
       status_ready: 'Готово',
       status_saved: 'Настройки сохранены',
       status_pasted: 'Вставлено из буфера',
@@ -146,7 +154,7 @@
       err_auth: 'Сессия истекла или недействительна. Войди на SkinForge и вставь новый Session Token.',
       err_network: 'Не удалось связаться с API SkinForge. Проверь соединение и повтори.',
       err_job: 'Ошибка запекания: {msg}',
-      err_lock: 'Microsoft мог заблокировать сессию. Подожди и войди снова.',
+      err_lock: 'Microsoft мог заблокировать аккаунт. Проверь безопасность аккаунта, подожди и войди снова.',
       err_generic: '{msg}'
     }
   });
@@ -214,6 +222,20 @@
   function restoreEnabled() { return loadCfg().restore !== false; }
   function restoreMode() { return loadCfg().restoreMode === 'file' ? 'file' : 'auto'; }
 
+  /** Серверный минимум ~2.5с; пользователь может задать больше */
+  const DEFAULT_COOLDOWN_SEC = 2.5;
+  const MIN_COOLDOWN_SEC = 2.5;
+  const MAX_COOLDOWN_SEC = 180;
+
+  function customDelayEnabled() { return loadCfg().customDelay === true; }
+  function getCooldownMs() {
+    if (!customDelayEnabled()) return null; // сервер возьмёт свой default
+    let sec = Number(loadCfg().delaySec);
+    if (!Number.isFinite(sec)) sec = 10;
+    sec = Math.min(MAX_COOLDOWN_SEC, Math.max(MIN_COOLDOWN_SEC, sec));
+    return Math.round(sec * 1000);
+  }
+
   let batchActive = false;
   let backupDone = false;
   let restoreTimer = null;
@@ -264,6 +286,8 @@
       headers.set('X-Session-Token', token);
       headers.set('Authorization', 'Bearer ' + token);
     }
+    const cd = getCooldownMs();
+    if (cd) headers.set('X-Skin-Cooldown-Ms', String(cd));
     return originalFetch(getApiBase() + path, { ...opts, headers });
   }
 
@@ -487,11 +511,14 @@
       }
 
       const target = rewriteUrl(rawUrl);
-      const headers = mergeHeaders(init && init.headers, {
-        'User-Agent': 'BDEngine-SkinForge-Intercept/1.5',
+      const extraH = {
+        'User-Agent': 'BDEngine-SkinForge-Intercept/1.6',
         'X-Session-Token': token,
         Authorization: 'Bearer ' + token
-      });
+      };
+      const cd = getCooldownMs();
+      if (cd) extraH['X-Skin-Cooldown-Ms'] = String(cd);
+      const headers = mergeHeaders(init && init.headers, extraH);
       for (const key of [...headers.keys()]) {
         if (/^mineskin/i.test(key)) headers.delete(key);
       }
@@ -706,6 +733,17 @@
               <input id="sf-intercept" type="checkbox" ${cfg.intercept !== false ? 'checked' : ''} style="margin-top:2px" />
               <span><b>${escapeHTML(t('intercept', 'Intercept BDEngine MineSkin requests'))}</b><br><span style="color:#94a3b8;font-size:10px">${escapeHTML(t('intercept_hint', 'Redirect head baking to SkinForge'))}</span></span>
             </label>
+            <label style="display:flex;gap:6px;align-items:flex-start;font-size:11px;margin:0 0 4px;cursor:pointer;line-height:1.3">
+              <input id="sf-custom-delay" type="checkbox" ${cfg.customDelay ? 'checked' : ''} style="margin-top:2px" />
+              <span><b>${escapeHTML(t('delay_enable', 'Custom delay between skins'))}</b><br><span style="color:#94a3b8;font-size:10px">${escapeHTML(t('delay_hint', 'Slower batches reduce Microsoft account locks. Built-in default is ~{sec}s.', { sec: DEFAULT_COOLDOWN_SEC }))}</span></span>
+            </label>
+            <div id="sf-delay-box" style="${cfg.customDelay ? '' : 'display:none;'}margin:0 0 8px;padding:8px;border-radius:6px;border:1px solid #1e293b;background:#020617">
+              <label style="font-size:10px;color:#94a3b8">${escapeHTML(t('delay_label', 'Delay (seconds)'))}</label>
+              <input id="sf-delay-sec" type="number" min="${MIN_COOLDOWN_SEC}" max="${MAX_COOLDOWN_SEC}" step="0.5"
+                value="${Number(cfg.delaySec) > 0 ? Number(cfg.delaySec) : 10}"
+                style="width:100%;margin:4px 0;padding:5px 6px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:12px" />
+              <div style="font-size:10px;color:#64748b;line-height:1.35">${escapeHTML(t('delay_rec', 'Recommended: 5–15. Min {min}, max {max}.', { min: MIN_COOLDOWN_SEC, max: MAX_COOLDOWN_SEC }))}</div>
+            </div>
             <label style="display:flex;gap:6px;align-items:flex-start;font-size:11px;margin:0 0 6px;cursor:pointer;line-height:1.3">
               <input id="sf-restore" type="checkbox" ${restoreOn ? 'checked' : ''} style="margin-top:2px" />
               <span><b>${escapeHTML(t('restore', 'Save original skin'))}</b><br><span style="color:#94a3b8;font-size:10px">${escapeHTML(t('restore_hint', 'Restore account look after the batch'))}</span></span>
@@ -757,15 +795,28 @@
       fileWrap.style.display = on && m === 'file' ? '' : 'none';
     }
     restoreCb.addEventListener('change', syncRestore);
+    const delayCb = container.querySelector('#sf-custom-delay');
+    const delayBox = container.querySelector('#sf-delay-box');
+    if (delayCb && delayBox) {
+      delayCb.addEventListener('change', () => {
+        delayBox.style.display = delayCb.checked ? '' : 'none';
+      });
+    }
     container.querySelectorAll('input[name="sf-rmode"]').forEach((el) => el.addEventListener('change', syncRestore));
 
-    const persist = () => {
+        const persist = () => {
+      const delayEl = container.querySelector('#sf-delay-sec');
+      let delaySec = delayEl ? Number(delayEl.value) : 10;
+      if (!Number.isFinite(delaySec)) delaySec = 10;
+      delaySec = Math.min(MAX_COOLDOWN_SEC, Math.max(MIN_COOLDOWN_SEC, delaySec));
       saveCfg({
-        token: container.querySelector('#sf-token').value.trim(),
+        token: tokenInput.value.trim(),
         intercept: container.querySelector('#sf-intercept').checked,
+        customDelay: container.querySelector('#sf-custom-delay')?.checked === true,
+        delaySec,
         restore: restoreCb.checked,
         restoreMode: container.querySelector('input[name="sf-rmode"]:checked')?.value || 'auto',
-        restoreVariant: container.querySelector('#sf-variant').value
+        restoreVariant: container.querySelector('#sf-variant')?.value || 'classic'
       });
     };
 
@@ -896,5 +947,5 @@
   });
 
   window.__skinfogeOpen = openWindow;
-  log('Plugin v1.6 loaded', API_BASE);
+  log('Plugin v1.7 loaded', API_BASE);
 })();

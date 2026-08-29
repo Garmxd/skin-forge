@@ -90,11 +90,20 @@ function withTimeout(promise, ms, label) {
   });
 }
 
-async function waitCooldown(userId) {
+function clampCooldownMs(requested) {
+  const min = COOLDOWN_MS; // env default, e.g. 2500
+  const max = Number(process.env.SKIN_COOLDOWN_MAX_MS || 180000); // 3 min
+  let n = Number(requested);
+  if (!Number.isFinite(n) || n <= 0) return min;
+  return Math.min(max, Math.max(min, Math.floor(n)));
+}
+
+async function waitCooldown(userId, requestedMs) {
+  const need = clampCooldownMs(requestedMs);
   const last = lastSkinChangeAt.get(userId) || 0;
-  const wait = COOLDOWN_MS - (Date.now() - last);
+  const wait = need - (Date.now() - last);
   if (wait > 0) {
-    console.log(`[queue] cooldown ${Math.ceil(wait / 1000)}s`);
+    console.log(`[queue] cooldown ${Math.ceil(wait / 1000)}s (need ${need}ms)`);
     await new Promise((r) => setTimeout(r, wait));
   }
 }
@@ -114,7 +123,7 @@ async function processJob(job) {
       throw new Error('Minecraft-токен истёк. Войдите снова на SkinForge.');
     }
 
-    await waitCooldown(user.id);
+    await waitCooldown(user.id, job.payload && job.payload.cooldownMs);
 
     let lastErr;
     for (let tryN = 1; tryN <= MAX_RETRIES; tryN++) {
@@ -233,7 +242,15 @@ function registerMineSkinCompat(app, upload) {
         createdAt: Date.now(),
         startedAt: null,
         finishedAt: null,
-        payload: { buffer, url, variant, name },
+        payload: {
+          buffer,
+          url,
+          variant,
+          name,
+          cooldownMs: clampCooldownMs(
+            req.get('X-Skin-Cooldown-Ms') || req.body.cooldownMs || req.body.delayMs
+          )
+        },
         result: null,
         error: null,
         attempt: 0,
