@@ -2,7 +2,7 @@
 // @name         SkinForge
 // @namespace    skinfoge
 // @description  Alternative for MineSkin. Works a little slower, but without limits
-// @version      1.6
+// @version      1.7
 // @author       TheGarmik
 // ==/UserScript==
 
@@ -267,11 +267,20 @@
     }
   }
 
-  function onJobFinished(status) {
+  const finishedJobIds = new Set();
+
+  function onJobFinished(status, jobId) {
+    if (jobId) {
+      if (finishedJobIds.has(jobId)) return;
+      finishedJobIds.add(jobId);
+      if (finishedJobIds.size > 800) {
+        const first = finishedJobIds.values().next().value;
+        finishedJobIds.delete(first);
+      }
+    }
     activeJobs = Math.max(0, activeJobs - 1);
-    log('Job finished', status, 'activeJobs=', activeJobs);
+    log('Job finished', status, 'activeJobs=', activeJobs, jobId ? jobId.slice(0, 8) : '');
     if (activeJobs === 0) {
-      // 25с без новых job → пачка закончена
       scheduleRestoreSoon('all-jobs-done', 25000);
     }
   }
@@ -453,15 +462,27 @@
 
   async function fetchSkinForge(target, init, retries) {
     let lastErr;
-    const n = retries == null ? 4 : retries;
+    const n = retries == null ? 5 : retries;
+    // Не пробрасываем AbortSignal BDEngine — иначе длинный POST (смена скина) отменяется по таймауту редактора
+    const clean = { ...(init || {}) };
+    try { delete clean.signal; } catch (_) { clean.signal = undefined; }
     for (let i = 1; i <= n; i++) {
       try {
-        return await originalFetch(target, init);
+        const res = await originalFetch(target, clean);
+        // Обрыв тела / пустой ответ после connection closed
+        if (res.status === 0 || (res.status >= 502 && res.status <= 504)) {
+          throw new Error('Upstream HTTP ' + res.status);
+        }
+        return res;
       } catch (e) {
         lastErr = e;
-        if (e && e.name === 'AbortError') throw e;
-        log('fetch retry', i, '/', n, e.message || e);
-        if (i < n) await sleep(400 * i);
+        const msg = String(e && e.message ? e.message : e);
+        const retryable =
+          /Failed to fetch|NetworkError|CONNECTION|ECONN|timeout|Upstream HTTP|Load failed|network/i.test(msg) ||
+          (e && e.name === 'TypeError');
+        log('fetch retry', i, '/', n, msg);
+        if (!retryable || i >= n) break;
+        await sleep(600 * i);
       }
     }
     throw lastErr || new Error('Failed to fetch');
@@ -500,7 +521,7 @@
         const cached = jobResultCache.get(jobId);
         log('Cache hit job', jobId.slice(0, 8), cached.job && cached.job.status);
         if (cached.job && (cached.job.status === 'completed' || cached.job.status === 'failed')) {
-          onJobFinished(cached.job.status);
+          onJobFinished(cached.job.status, cached.job.id || jobId);
         }
         return jsonResponse(cached, 200);
       }
@@ -524,7 +545,22 @@
       }
 
       log('Redirect', rawUrl, '→', target);
-      const res = await fetchSkinForge(target, { ...(init || {}), headers }, 4);
+      // Без signal BDEngine — запрос к SkinForge доживает до конца
+      let res = await fetchSkinForge(target, { ...(init || {}), headers }, 5);
+
+      // POST без job id (обрыв Vercel / пустое тело) — повторить
+      if (isPostQueue) {
+        let okBody = false;
+        try {
+          const j0 = await res.clone().json();
+          okBody = !!(j0 && j0.job && j0.job.id);
+        } catch (_) { okBody = false; }
+        if (!okBody) {
+          log('POST body missing job id, retry once');
+          await sleep(1200);
+          res = await fetchSkinForge(target, { ...(init || {}), headers }, 3);
+        }
+      }
 
       if (res.status === 401 || res.status === 429 || res.status >= 500) {
         let bodyMsg = '';
@@ -550,7 +586,7 @@
             }
           }
           if (st === 'completed' || st === 'failed') {
-            onJobFinished(st);
+            onJobFinished(st, j.job.id);
             if (st === 'failed') {
               const em = j.error || (j.errors && j.errors[0] && j.errors[0].message) || 'job failed';
               notifyClassified(em, /429/.test(String(em)) ? 429 : 0);
@@ -562,7 +598,7 @@
           const cached = jobResultCache.get(jobId);
           log('Server lost job, using cache', jobId.slice(0, 8));
           if (cached.job && (cached.job.status === 'completed' || cached.job.status === 'failed')) {
-            onJobFinished(cached.job.status);
+            onJobFinished(cached.job.status, cached.job.id || jobId);
           }
           return jsonResponse(cached, 200);
         }
@@ -571,13 +607,15 @@
       return res;
     } catch (e) {
       log('intercept error', e);
-      // НЕ fallback на mineskin.org — будет 400 без их ключа
+      // Счётчик job: POST мог уже вызвать onJobSubmitted
+      try {
+        if (typeof isPostQueue !== 'undefined' && isPostQueue) {
+          activeJobs = Math.max(0, activeJobs - 1);
+        }
+      } catch (_) {}
       if (e && e.name === 'AbortError') {
-        return jsonResponse({
-          success: false,
-          job: { status: 'failed' },
-          errors: [{ message: 'aborted' }]
-        }, 499);
+        // Не должны сюда часто попадать (signal снят) — не роняем пачку 499
+        throw e;
       }
       const netMsg = 'SkinForge network error: ' + (e && e.message ? e.message : String(e));
       notifyClassified(netMsg, 503);
@@ -947,5 +985,5 @@
   });
 
   window.__skinfogeOpen = openWindow;
-  log('Plugin v1.7 loaded', API_BASE);
+  log('Plugin v1.7.2 loaded', API_BASE);
 })();
