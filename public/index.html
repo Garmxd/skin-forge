@@ -10,421 +10,461 @@
       theme: {
         extend: {
           colors: {
-            primary: { 400: '#4ade80', 500: '#22c55e', 600: '#16a34a', 700: '#15803d' },
-            dark: { 800: '#1e293b', 900: '#0f172a', 950: '#020617' }
+            primary: { 400: '#5eead4', 500: '#2dd4bf', 600: '#14b8a6', 700: '#0d9488' },
+            glass: { DEFAULT: 'rgba(28,28,32,0.55)', border: 'rgba(255,255,255,0.08)' }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
           }
         }
       }
     }
   </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <style>
-    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    .skin-preview { image-rendering: pixelated; }
-    .tab-active { border-bottom: 2px solid #22c55e; color: #22c55e; }
-    pre { white-space: pre-wrap; word-break: break-all; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: Inter, system-ui, sans-serif;
+      background: #050505;
+      color: #e8eaed;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    #threads-bg {
+      position: fixed; inset: 0; z-index: 0;
+      pointer-events: none;
+    }
+    .threads-canvas {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%; display: block;
+    }
+    .app-shell {
+      position: relative; z-index: 1;
+      min-height: 100vh;
+      display: flex; flex-direction: column;
+    }
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 6px;
+      border-radius: 999px;
+      background: rgba(40, 40, 44, 0.72);
+      border: 1px solid rgba(255,255,255,0.08);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+    }
+    .nav-pill button {
+      position: relative;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.55);
+      transition: color .2s, background .2s;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+    }
+    .nav-pill button:hover { color: rgba(255,255,255,0.9); }
+    .nav-pill button.tab-active {
+      color: #fff;
+      background: rgba(255,255,255,0.08);
+    }
+    .nav-pill button.tab-active::after {
+      content: '';
+      position: absolute;
+      left: 18px; right: 18px; bottom: 5px;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #5eead4, #38bdf8);
+    }
+    .glass-card {
+      background: rgba(24, 24, 28, 0.55);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 24px;
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      box-shadow:
+        0 0 0 1px rgba(255,255,255,0.03) inset,
+        0 24px 80px rgba(0,0,0,0.45);
+    }
+    .field {
+      width: 100%;
+      background: rgba(0,0,0,0.35);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #e8eaed;
+      outline: none;
+      transition: border-color .15s;
+    }
+    .field:focus { border-color: rgba(45, 212, 191, 0.45); }
+    .field::placeholder { color: rgba(255,255,255,0.28); }
+    .dropzone {
+      border: 1px dashed rgba(255,255,255,0.15);
+      border-radius: 16px;
+      background: rgba(0,0,0,0.25);
+      min-height: 120px;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .dropzone:hover, .dropzone.drag {
+      border-color: rgba(45, 212, 191, 0.5);
+      background: rgba(45, 212, 191, 0.06);
+    }
+    .btn-primary {
+      width: 100%;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-weight: 600; font-size: 14px;
+      color: #041016;
+      background: linear-gradient(135deg, #5eead4, #38bdf8);
+      border: none; cursor: pointer;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-ghost {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 13px; font-weight: 500;
+      color: rgba(255,255,255,0.75);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.08);
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .btn-icon {
+      width: 36px; height: 36px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.7);
+      cursor: pointer;
+    }
+    .btn-icon:hover { color: #fff; background: rgba(255,255,255,0.1); }
+    .label { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: 6px; display: block; }
+    .code-block {
+      background: rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: #cbd5e1;
+    }
+    .stat-card {
+      background: rgba(0,0,0,0.28);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .faq-item {
+      background: rgba(0,0,0,0.22);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
     .toast {
       pointer-events: auto;
       min-width: 260px; max-width: 360px;
-      padding: 12px 14px; border-radius: 12px;
-      background: #0f172a; border: 1px solid #1e293b;
-      box-shadow: 0 10px 30px rgba(0,0,0,.45);
+      padding: 12px 14px; border-radius: 14px;
+      background: rgba(20,20,24,0.95);
+      border: 1px solid rgba(255,255,255,0.1);
+      box-shadow: 0 12px 40px rgba(0,0,0,.5);
       animation: toast-in .25s ease;
       font-size: 13px; color: #e2e8f0;
+      backdrop-filter: blur(12px);
     }
-    .toast-ok { border-color: #16a34a; }
-    .toast-err { border-color: #dc2626; }
+    .toast-ok { border-color: rgba(45, 212, 191, 0.45); }
+    .toast-err { border-color: rgba(248, 113, 113, 0.5); }
     @keyframes toast-in { from { opacity:0; transform: translateY(-8px);} to { opacity:1; transform:none;} }
+    .skin-preview { image-rendering: pixelated; }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(0,0,0,0.55);
+      backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .icon { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-sm { width: 15px; height: 15px; }
+    .icon-lg { width: 22px; height: 22px; }
+    #langMenu { display: none; }
+    #langMenu.open { display: block; }
   </style>
-  <!-- Можно заменить href на свой URL -->
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="/favicon.svg" />
 </head>
-<body class="bg-dark-950 text-slate-200 min-h-screen">
+<body>
+  <div id="threads-bg"></div>
   <div id="toast-root" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
 
-  <header class="border-b border-slate-800 bg-dark-900/90 backdrop-blur sticky top-0 z-50">
-    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 bg-primary-600 rounded-lg flex items-center justify-center font-bold text-white">SF</div>
-        <div>
-          <h1 class="font-bold text-base leading-tight">SkinForge</h1>
-          <p class="text-[11px] text-slate-400">Own-account skin API</p>
-        </div>
-      </div>
-      <nav class="hidden sm:flex items-center gap-5 text-sm">
-        <button onclick="showTab('generate')" data-tab="generate" data-i18n="nav_generate" class="tab-btn tab-active hover:text-primary-400 transition">Generate</button>
-        <button onclick="showTab('api')" data-tab="api" data-i18n="nav_api" class="tab-btn hover:text-primary-400 transition">API</button>
-        <button onclick="showTab('cabinet')" data-tab="cabinet" data-i18n="nav_cabinet" class="tab-btn hover:text-primary-400 transition">Cabinet</button>
-        <button onclick="showTab('status')" data-tab="status" data-i18n="nav_status" class="tab-btn hover:text-primary-400 transition">Status</button>
-        <button onclick="showTab('faq')" data-tab="faq" data-i18n="nav_faq" class="tab-btn hover:text-primary-400 transition">FAQ</button>
+  <div class="app-shell">
+    <!-- Top bar -->
+    <header class="pt-6 pb-4 px-4 flex items-center justify-center relative">
+      <nav class="nav-pill" role="tablist">
+        <button type="button" onclick="showTab('generate')" data-tab="generate" data-i18n="nav_generate" class="tab-btn tab-active">Generate</button>
+        <button type="button" onclick="showTab('api')" data-tab="api" data-i18n="nav_api" class="tab-btn">API</button>
+        <button type="button" onclick="showTab('cabinet')" data-tab="cabinet" data-i18n="nav_cabinet" class="tab-btn">Panel</button>
+        <button type="button" onclick="showTab('status')" data-tab="status" data-i18n="nav_status" class="tab-btn">Status</button>
+        <button type="button" onclick="showTab('faq')" data-tab="faq" data-i18n="nav_faq" class="tab-btn">FAQ</button>
       </nav>
-      <div class="flex items-center gap-2">
-        <div class="relative" id="lang-wrap">
-          <button type="button" id="lang-btn" onclick="toggleLangMenu()"
-            class="flex items-center gap-1.5 bg-dark-800 border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 py-1.5 text-sm transition"
-            title="Language">
-            <span id="lang-flag" class="text-base leading-none">🇬🇧</span>
-            <span id="lang-code" class="text-xs text-slate-300 font-medium">EN</span>
-            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+
+      <div class="absolute right-4 top-6 flex items-center gap-2">
+        <div class="relative">
+          <button type="button" class="btn-icon" onclick="toggleLangMenu()" title="Language" aria-label="Language">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>
           </button>
-          <div id="lang-menu" class="hidden absolute right-0 mt-1.5 w-44 bg-dark-900 border border-slate-700 rounded-xl shadow-xl overflow-hidden z-50">
-            <button type="button" onclick="setLang('en')" class="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-dark-800 text-left">
-              <span class="text-base">🇬🇧</span><span>English</span>
+          <div id="langMenu" class="absolute right-0 mt-2 glass-card p-1 min-w-[140px] z-50">
+            <button type="button" onclick="setLang('en')" class="w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-white/5 flex items-center gap-2">
+              <span class="text-xs opacity-60">EN</span> English
             </button>
-            <button type="button" onclick="setLang('ru')" class="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-dark-800 text-left">
-              <span class="text-base">🇷🇺</span><span>Русский</span>
+            <button type="button" onclick="setLang('ru')" class="w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-white/5 flex items-center gap-2">
+              <span class="text-xs opacity-60">RU</span> Русский
             </button>
           </div>
         </div>
-        <div id="auth-area" class="flex items-center gap-2">
-          <button onclick="loginMicrosoft()" data-i18n="btn_login" class="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium">Sign in</button>
+        <button type="button" id="loginBtn" onclick="loginMicrosoft()" class="btn-ghost" data-i18n="btn_login">Sign in</button>
+        <div id="userChip" class="hidden items-center gap-2 btn-ghost !py-1.5">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span id="userName" class="text-sm font-medium"></span>
         </div>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <main class="max-w-6xl mx-auto px-4 py-6">
+    <main class="flex-1 flex items-start justify-center px-4 pb-16 pt-4">
+      <div class="w-full max-w-3xl">
 
-    <!-- GENERATE -->
-    <section id="tab-generate" class="tab-content">
-      <div class="grid lg:grid-cols-2 gap-6">
-        <div class="bg-dark-900 border border-slate-800 rounded-2xl p-5">
-          <h2 class="text-lg font-semibold mb-4" data-i18n="gen_title">Upload skin</h2>
-          <div id="dropzone" class="border-2 border-dashed border-slate-700 hover:border-primary-500 rounded-xl p-6 text-center cursor-pointer transition mb-4"
-               onclick="document.getElementById('fileInput').click()">
-            <div class="text-3xl mb-1">🖼️</div>
-            <p class="text-slate-400 text-sm" data-i18n="gen_drop">Drop a PNG or click</p>
-            <p class="text-xs text-slate-500 mt-1" data-i18n="gen_size">64×64 or 64×32 only</p>
-            <input type="file" id="fileInput" accept="image/png" class="hidden" onchange="handleFile(event)">
-          </div>
-          <div class="mb-3">
-            <label class="block text-xs text-slate-400 mb-1" data-i18n="gen_url">Or URL</label>
-            <input id="urlInput" type="text" placeholder="https://..."
-                   class="w-full bg-dark-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary-500">
-          </div>
-          <div class="grid grid-cols-2 gap-3 mb-5">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1" data-i18n="gen_model">Model</label>
-              <select id="variant" class="w-full bg-dark-800 border border-slate-700 rounded-lg px-3 py-2 text-sm">
-                <option value="classic">Classic</option>
-                <option value="slim">Slim</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Имя</label>
-              <input id="skinName" type="text" maxlength="20" placeholder="My Skin"
-                     class="w-full bg-dark-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary-500">
-            </div>
-          </div>
-          <button onclick="generateSkin()" id="generateBtn"
-                  class="w-full bg-primary-600 hover:bg-primary-500 disabled:opacity-50 text-white font-medium py-2.5 rounded-xl transition flex items-center justify-center gap-2">
-            <span id="btnText" data-i18n="gen_run">Generate</span>
-            <svg id="spinner" class="hidden animate-spin h-4 w-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-          </button>
-          <p class="text-[11px] text-slate-500 mt-3">Нужен вход. Скин на вашем аккаунте будет временно изменён.</p>
-        </div>
-        <div class="bg-dark-900 border border-slate-800 rounded-2xl p-5">
-          <h2 class="text-lg font-semibold mb-4">Результат</h2>
-          <div id="previewArea" class="flex items-center justify-center h-36 bg-dark-800 rounded-xl mb-4">
-            <span class="text-slate-500 text-sm">Превью</span>
-          </div>
-          <div id="resultBox" class="hidden space-y-3">
-            <div>
-              <div class="flex justify-between items-center mb-1">
-                <label class="text-xs text-slate-400">textureValue</label>
-                <button onclick="copyText('textureValue')" class="text-xs text-primary-400 hover:underline">Копировать</button>
+        <!-- GENERATE -->
+        <section id="tab-generate" class="tab-content">
+          <div class="glass-card p-6 md:p-8">
+            <div class="grid md:grid-cols-2 gap-8">
+              <div>
+                <h2 class="text-base font-medium text-white/90 mb-4" data-i18n="gen_title">Upload skin</h2>
+                <div id="dropzone" class="dropzone mb-4" onclick="document.getElementById('fileInput').click()">
+                  <input id="fileInput" type="file" accept="image/png" class="hidden" onchange="handleFile(event)" />
+                  <svg class="icon icon-lg text-white/40" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <div class="text-sm text-white/50 text-center px-4" data-i18n="gen_drop">Drop a PNG or click</div>
+                  <div id="fileName" class="text-xs text-teal-300/80 hidden"></div>
+                </div>
+                <label class="label" data-i18n="gen_url">or url</label>
+                <input id="urlInput" type="text" placeholder="https://..." class="field mb-4" />
+                <div class="grid grid-cols-2 gap-3 mb-5">
+                  <div>
+                    <label class="label" data-i18n="gen_model">Model</label>
+                    <select id="variant" class="field">
+                      <option value="classic">Classic</option>
+                      <option value="slim">Slim</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="label" data-i18n="gen_name">Name</label>
+                    <input id="skinName" type="text" maxlength="20" placeholder="My Skin" class="field" />
+                  </div>
+                </div>
+                <button type="button" onclick="generateSkin()" id="generateBtn" class="btn-primary">
+                  <span id="btnText" data-i18n="gen_run">Generate</span>
+                  <svg id="spinner" class="hidden animate-spin h-4 w-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                </button>
+                <p class="text-[11px] text-white/35 mt-3 leading-relaxed" data-i18n="gen_hint">Sign in required. Your Minecraft skin may be temporarily changed.</p>
               </div>
-              <pre id="textureValue" class="bg-dark-800 border border-slate-700 rounded-lg p-2.5 text-xs max-h-20 overflow-y-auto"></pre>
-            </div>
-            <div>
-              <div class="flex justify-between items-center mb-1">
-                <label class="text-xs text-slate-400">signature</label>
-                <button onclick="copyText('signature')" class="text-xs text-primary-400 hover:underline">Копировать</button>
+              <div>
+                <h2 class="text-base font-medium text-white/90 mb-4" data-i18n="gen_result">Result</h2>
+                <div id="previewArea" class="flex items-center justify-center h-40 rounded-2xl bg-black/30 border border-white/5 mb-4">
+                  <span class="text-white/30 text-sm" data-i18n="gen_preview">Preview</span>
+                </div>
+                <div id="resultBox" class="hidden space-y-3">
+                  <div>
+                    <div class="flex justify-between items-center mb-1">
+                      <span class="label mb-0">textureValue</span>
+                      <button type="button" onclick="copyText('textureValue')" class="btn-icon" title="Copy" style="width:28px;height:28px">
+                        <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      </button>
+                    </div>
+                    <pre id="textureValue" class="code-block max-h-24 overflow-y-auto"></pre>
+                  </div>
+                  <div>
+                    <div class="flex justify-between items-center mb-1">
+                      <span class="label mb-0">signature</span>
+                      <button type="button" onclick="copyText('signature')" class="btn-icon" title="Copy" style="width:28px;height:28px">
+                        <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      </button>
+                    </div>
+                    <pre id="signature" class="code-block max-h-20 overflow-y-auto"></pre>
+                  </div>
+                  <div class="text-xs text-white/40">
+                    <span data-i18n="gen_duration">Duration</span>: <span id="duration">—</span> ms
+                    <span id="accountUsedInfo"></span>
+                  </div>
+                </div>
+                <div id="errorBox" class="hidden mt-3 text-sm text-red-300 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2"></div>
               </div>
-              <pre id="signature" class="bg-dark-800 border border-slate-700 rounded-lg p-2.5 text-xs max-h-16 overflow-y-auto"></pre>
-            </div>
-            <div class="text-xs text-slate-500">
-              <span id="duration"></span> мс <span id="accountUsedInfo"></span>
             </div>
           </div>
-          <div id="errorBox" class="hidden mt-3 p-3 bg-red-900/30 border border-red-800 rounded-lg text-sm text-red-300"></div>
-        </div>
-      </div>
-    </section>
+        </section>
 
-    <!-- API -->
-    <section id="tab-api" class="tab-content hidden">
-      <div class="bg-dark-900 border border-slate-800 rounded-2xl p-5">
-        <h2 class="text-lg font-semibold mb-1">API</h2>
-        <p class="text-slate-400 text-sm mb-5">Base: <code class="bg-dark-800 px-1.5 py-0.5 rounded text-primary-400" id="apiBase"></code></p>
-
-        <div class="space-y-3 text-sm mb-6">
-          <div class="border border-slate-800 rounded-xl p-3"><span class="text-green-400 font-mono text-xs">POST</span> <code>/v1/generate/own</code> — генерация (нужен X-Session-Token)</div>
-          <div class="border border-slate-800 rounded-xl p-3"><span class="text-purple-400 font-mono text-xs">POST</span> <code>/v1/auth/device</code> + <code>GET /v1/auth/device/:id</code> — вход</div>
-          <div class="border border-slate-800 rounded-xl p-3"><span class="text-blue-400 font-mono text-xs">GET</span> <code>/v1/auth/me</code> — профиль</div>
-          <div class="border border-slate-800 rounded-xl p-3"><span class="text-blue-400 font-mono text-xs">GET</span> <code>/v1/status</code> — статус</div>
-        </div>
-
-        <h3 class="font-semibold mb-2">Примеры кода</h3>
-        <div class="flex flex-wrap gap-2 mb-3">
-          <button type="button" onclick="showLang('curl')" class="lang-btn px-3 py-1 rounded-lg text-xs bg-primary-600 text-white" data-lang="curl">cURL</button>
-          <button type="button" onclick="showLang('js')" class="lang-btn px-3 py-1 rounded-lg text-xs bg-dark-800 text-slate-300" data-lang="js">JavaScript</button>
-          <button type="button" onclick="showLang('python')" class="lang-btn px-3 py-1 rounded-lg text-xs bg-dark-800 text-slate-300" data-lang="python">Python</button>
-          <button type="button" onclick="showLang('java')" class="lang-btn px-3 py-1 rounded-lg text-xs bg-dark-800 text-slate-300" data-lang="java">Java</button>
-          <button type="button" onclick="showLang('php')" class="lang-btn px-3 py-1 rounded-lg text-xs bg-dark-800 text-slate-300" data-lang="php">PHP</button>
-          <button type="button" onclick="showLang('go')" class="lang-btn px-3 py-1 rounded-lg text-xs bg-dark-800 text-slate-300" data-lang="go">Go</button>
-          <button type="button" onclick="showLang('csharp')" class="lang-btn px-3 py-1 rounded-lg text-xs bg-dark-800 text-slate-300" data-lang="csharp">C#</button>
-        </div>
-
-        <div id="lang-curl" class="lang-block">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>curl -X POST "https://skin-forgese.vercel.app/v1/generate/own" \
-  -H "User-Agent: MyApp/1.0" \
-  -H "X-Session-Token: YOUR_SESSION_TOKEN" \
+        <!-- API -->
+        <section id="tab-api" class="tab-content hidden">
+          <div class="glass-card p-6 md:p-8 space-y-5">
+            <div>
+              <h2 class="text-lg font-semibold mb-1" data-i18n="api_title">API</h2>
+              <p class="text-sm text-white/45" data-i18n="api_desc">Generate signed player_head textures via your own Minecraft account.</p>
+            </div>
+            <div>
+              <span class="label">Base URL</span>
+              <div id="apiBase" class="code-block">https://skin-forgese.vercel.app</div>
+            </div>
+            <div>
+              <span class="label">Auth</span>
+              <p class="text-sm text-white/60">Header <code class="text-teal-300/90">X-Session-Token</code> or <code class="text-teal-300/90">Authorization: Bearer &lt;token&gt;</code></p>
+            </div>
+            <div>
+              <span class="label">POST /v1/generate/own</span>
+              <pre class="code-block">curl -X POST "https://skin-forgese.vercel.app/v1/generate/own" \
+  -H "X-Session-Token: YOUR_TOKEN" \
   -F "file=@skin.png" \
-  -F "variant=classic"</code></pre>
-        </div>
-        <div id="lang-js" class="lang-block hidden">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>const form = new FormData();
-form.append('file', fileInput.files[0]);
-form.append('variant', 'classic');
-
-const res = await fetch('https://skin-forgese.vercel.app/v1/generate/own', {
-  method: 'POST',
-  headers: {
-    'User-Agent': 'MyApp/1.0',
-    'X-Session-Token': 'YOUR_SESSION_TOKEN'
-  },
-  body: form
-});
-const data = await res.json();
-console.log(data.texture.value);
-console.log(data.texture.signature);</code></pre>
-        </div>
-        <div id="lang-python" class="lang-block hidden">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>import requests
-
-r = requests.post(
-    "https://skin-forgese.vercel.app/v1/generate/own",
-    headers={
-        "User-Agent": "MyApp/1.0",
-        "X-Session-Token": "YOUR_SESSION_TOKEN",
-    },
-    files={"file": open("skin.png", "rb")},
-    data={"variant": "classic"},
-)
-print(r.json()["texture"]["value"])
-print(r.json()["texture"]["signature"])</code></pre>
-        </div>
-        <div id="lang-java" class="lang-block hidden">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>OkHttpClient client = new OkHttpClient();
-RequestBody fileBody = RequestBody.create(
-    new File("skin.png"), MediaType.parse("image/png"));
-MultipartBody body = new MultipartBody.Builder()
-    .setType(MultipartBody.FORM)
-    .addFormDataPart("file", "skin.png", fileBody)
-    .addFormDataPart("variant", "classic")
-    .build();
-Request request = new Request.Builder()
-    .url("https://skin-forgese.vercel.app/v1/generate/own")
-    .header("User-Agent", "MyApp/1.0")
-    .header("X-Session-Token", "YOUR_SESSION_TOKEN")
-    .post(body)
-    .build();
-try (Response response = client.newCall(request).execute()) {
-    System.out.println(response.body().string());
-}</code></pre>
-        </div>
-        <div id="lang-php" class="lang-block hidden">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>$ch = curl_init("https://skin-forgese.vercel.app/v1/generate/own");
-curl_setopt_array($ch, [
-  CURLOPT_POST => true,
-  CURLOPT_RETURNTRANSFER => true,
-  CURLOPT_HTTPHEADER => [
-    "User-Agent: MyApp/1.0",
-    "X-Session-Token: YOUR_SESSION_TOKEN",
-  ],
-  CURLOPT_POSTFIELDS => [
-    "file" => new CURLFile("skin.png", "image/png", "skin.png"),
-    "variant" => "classic",
-  ],
-]);
-$data = json_decode(curl_exec($ch), true);
-echo $data["texture"]["value"];</code></pre>
-        </div>
-        <div id="lang-go" class="lang-block hidden">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>package main
-import (
-  "bytes"; "fmt"; "io"; "mime/multipart"; "net/http"; "os"
-)
-func main() {
-  var buf bytes.Buffer
-  w := multipart.NewWriter(&amp;buf)
-  fw, _ := w.CreateFormFile("file", "skin.png")
-  f, _ := os.Open("skin.png")
-  io.Copy(fw, f); f.Close()
-  w.WriteField("variant", "classic"); w.Close()
-  req, _ := http.NewRequest("POST", "https://skin-forgese.vercel.app/v1/generate/own", &amp;buf)
-  req.Header.Set("Content-Type", w.FormDataContentType())
-  req.Header.Set("User-Agent", "MyApp/1.0")
-  req.Header.Set("X-Session-Token", "YOUR_SESSION_TOKEN")
-  resp, _ := http.DefaultClient.Do(req)
-  defer resp.Body.Close()
-  b, _ := io.ReadAll(resp.Body)
-  fmt.Println(string(b))
-}</code></pre>
-        </div>
-        <div id="lang-csharp" class="lang-block hidden">
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>using var client = new HttpClient();
-client.DefaultRequestHeaders.Add("User-Agent", "MyApp/1.0");
-client.DefaultRequestHeaders.Add("X-Session-Token", "YOUR_SESSION_TOKEN");
-using var form = new MultipartFormDataContent();
-form.Add(new StreamContent(File.OpenRead("skin.png")), "file", "skin.png");
-form.Add(new StringContent("classic"), "variant");
-var response = await client.PostAsync("https://skin-forgese.vercel.app/v1/generate/own", form);
-Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
-        </div>
-
-        <h3 class="font-semibold mt-6 mb-2">По URL</h3>
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>curl -X POST "https://skin-forgese.vercel.app/v1/generate/own" \
+  -F "variant=classic"</pre>
+            </div>
+            <div>
+              <span class="label">POST /v2/queue (MineSkin-compatible)</span>
+              <pre class="code-block">curl -X POST "https://skin-forgese.vercel.app/v2/queue" \
+  -H "X-Session-Token: YOUR_TOKEN" \
   -H "Content-Type: application/json" \
-  -H "User-Agent: MyApp/1.0" \
-  -H "X-Session-Token: YOUR_SESSION_TOKEN" \
-  -d "{\"url\":\"https://example.com/skin.png\",\"variant\":\"slim\"}"</code></pre>
-
-        <h3 class="font-semibold mt-6 mb-2">Ответ</h3>
-<pre class="bg-dark-950 rounded-lg p-3 text-xs overflow-x-auto border border-slate-800"><code>{
-  "success": true,
-  "texture": {
-    "value": "eyJ...",
-    "signature": "...",
-    "url": "https://textures.minecraft.net/texture/..."
-  },
-  "variant": "classic",
-  "duration": 2100,
-  "accountUsed": "PlayerName"
-}</code></pre>
-
-        <p class="text-xs text-slate-500 mt-4">Токен: после входа на сайте — <code class="bg-dark-800 px-1 rounded">localStorage.sf_token</code> или из вкладки Кабинет.</p>
-      </div>
-    </section>
-
-    <!-- CABINET -->
-    <section id="tab-cabinet" class="tab-content hidden">
-      <div class="bg-dark-900 border border-slate-800 rounded-2xl p-5 max-w-2xl">
-        <h2 class="text-lg font-semibold mb-4">Личный кабинет</h2>
-        <div id="cabinetGuest" class="text-slate-400 text-sm">
-          Войдите, чтобы увидеть кабинет.
-          <button onclick="loginMicrosoft()" class="ml-2 text-primary-400 hover:underline">Войти</button>
-        </div>
-        <div id="cabinetAuth" class="hidden space-y-5">
-          <div>
-            <div class="text-xs text-slate-400">Ник</div>
-            <div id="cabUsername" class="font-medium"></div>
-          </div>
-          <div>
-            <div class="text-xs text-slate-400 mb-1">Session token (для API) — никому не показывай</div>
-            <div class="flex items-center gap-2">
-              <input id="cabToken" type="password" readonly autocomplete="off"
-                class="bg-dark-800 px-2 py-1 rounded text-xs flex-1 font-mono border border-slate-700 min-w-0" />
-              <button type="button" id="cabTokenToggle" onclick="toggleSecret('cabToken','cabTokenToggle')" class="text-xs text-slate-400 hover:text-white">Показать</button>
-              <button type="button" onclick="copySecret('cabToken')" class="text-xs text-primary-400 hover:underline">Копировать</button>
+  -d '{"url":"https://.../skin.png","variant":"classic"}'</pre>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-3 text-sm text-white/55">
+              <div class="faq-item">JS / fetch — use same headers and JSON body.</div>
+              <div class="faq-item">Python requests — headers + files or json.</div>
             </div>
           </div>
-          <div>
-            <div class="text-xs text-slate-400 mb-1">API Key</div>
-            <div class="flex items-center gap-2">
-              <input id="cabApiKey" type="password" readonly autocomplete="off"
-                class="bg-dark-800 px-2 py-1 rounded text-xs flex-1 font-mono border border-slate-700 min-w-0" value="" />
-              <button type="button" id="cabApiKeyToggle" onclick="toggleSecret('cabApiKey','cabApiKeyToggle')" class="text-xs text-slate-400 hover:text-white">Показать</button>
-              <button type="button" onclick="revealAndCopyApiKey()" class="text-xs text-primary-400 hover:underline">Копировать</button>
+        </section>
+
+        <!-- CABINET -->
+        <section id="tab-cabinet" class="tab-content hidden">
+          <div class="glass-card p-6 md:p-8 space-y-5">
+            <h2 class="text-lg font-semibold" data-i18n="cab_title">Panel</h2>
+            <div id="cabGuest" class="text-sm text-white/50" data-i18n="cab_guest">Sign in to manage session token and API key.</div>
+            <div id="cabUser" class="hidden space-y-4">
+              <div>
+                <div class="text-sm text-white/70 mb-1"><span data-i18n="cab_user">Account</span>: <span id="cabUsername" class="font-medium text-white"></span></div>
+              </div>
+              <div>
+                <span class="label">Session Token</span>
+                <div class="flex gap-2">
+                  <input id="cabToken" type="password" readonly autocomplete="off" class="field flex-1" />
+                  <button type="button" id="cabTokenToggle" onclick="toggleSecret('cabToken','cabTokenToggle')" class="btn-ghost text-xs">Show</button>
+                  <button type="button" onclick="copySecret('cabToken')" class="btn-icon" title="Copy">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div>
+                <span class="label">API Key</span>
+                <div class="flex gap-2">
+                  <input id="cabApiKey" type="password" readonly autocomplete="off" class="field flex-1" />
+                  <button type="button" id="cabApiKeyToggle" onclick="toggleSecret('cabApiKey','cabApiKeyToggle')" class="btn-ghost text-xs">Show</button>
+                  <button type="button" onclick="revealAndCopyApiKey()" class="btn-icon" title="Reveal & copy">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  </button>
+                </div>
+              </div>
+              <button type="button" onclick="logout()" class="btn-ghost text-red-300 border-red-500/20" data-i18n="btn_logout">Sign out</button>
             </div>
           </div>
-          <button onclick="logout()" class="text-sm text-red-400 hover:underline" data-i18n="btn_logout">Sign out</button>
-        </div>
+        </section>
+
+        <!-- STATUS -->
+        <section id="tab-status" class="tab-content hidden">
+          <div class="glass-card p-6 md:p-8">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+              <div class="stat-card">
+                <div class="text-xs text-white/40" data-i18n="st_queue">Queue</div>
+                <div id="statQueue" class="text-2xl font-semibold text-amber-300 mt-1">—</div>
+              </div>
+              <div class="stat-card">
+                <div class="text-xs text-white/40" data-i18n="st_today">Today</div>
+                <div id="statToday" class="text-2xl font-semibold text-sky-300 mt-1">—</div>
+              </div>
+              <div class="stat-card">
+                <div class="text-xs text-white/40" data-i18n="st_total">Total</div>
+                <div id="statTotal" class="text-2xl font-semibold text-teal-300 mt-1">—</div>
+              </div>
+              <div class="stat-card">
+                <div class="text-xs text-white/40" data-i18n="st_version">Version</div>
+                <div id="statVersion" class="text-2xl font-semibold text-white/80 mt-1">—</div>
+              </div>
+            </div>
+            <button type="button" onclick="loadStatus()" class="btn-ghost text-sm" data-i18n="st_refresh">Refresh</button>
+          </div>
+        </section>
+
+        <!-- FAQ -->
+        <section id="tab-faq" class="tab-content hidden">
+          <div class="glass-card p-6 md:p-8 space-y-3">
+            <h2 class="text-lg font-semibold mb-2" data-i18n="faq_title">FAQ</h2>
+            <div class="faq-item">
+              <div class="font-medium text-sm mb-1" data-i18n="faq_safe_q">Is this safe for my Minecraft account?</div>
+              <p class="text-sm text-white/50" data-i18n="faq_safe_a">SkinForge uses official Microsoft device-code login. Session tokens are hashed; Microsoft tokens are encrypted at rest. Prefer a secondary account for bulk baking — Mojang rate-limits frequent skin changes.</p>
+            </div>
+            <div class="faq-item">
+              <div class="font-medium text-sm mb-1" data-i18n="faq_token_q">Can someone steal my account with the session token?</div>
+              <p class="text-sm text-white/50" data-i18n="faq_token_a">The site session token only authorizes SkinForge API calls. It is not your Microsoft password. Still keep it private — treat it like an API key.</p>
+            </div>
+            <div class="faq-item">
+              <div class="font-medium text-sm mb-1" data-i18n="faq_limits_q">Are there limits?</div>
+              <p class="text-sm text-white/50" data-i18n="faq_limits_a">SkinForge does not impose artificial quotas. Microsoft/Mojang may temporarily throttle or lock accounts after very frequent skin changes. Use delay options and a dedicated account for large batches.</p>
+            </div>
+          </div>
+        </section>
+
       </div>
-    </section>
+    </main>
+  </div>
 
-    <!-- STATUS -->
-    <section id="tab-status" class="tab-content hidden">
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-slate-400 text-xs" data-i18n="st_queue">Queue</div>
-          <div id="statQueue" class="text-2xl font-bold text-amber-400 mt-1">—</div>
-        </div>
-        <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-slate-400 text-xs" data-i18n="st_today">Today</div>
-          <div id="statToday" class="text-2xl font-bold text-sky-400 mt-1">—</div>
-        </div>
-        <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-slate-400 text-xs" data-i18n="st_total">Total</div>
-          <div id="statTotal" class="text-2xl font-bold text-emerald-400 mt-1">—</div>
-        </div>
-        <div class="bg-dark-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-slate-400 text-xs" data-i18n="st_version">Version</div>
-          <div id="statVersion" class="text-2xl font-bold text-primary-400 mt-1">—</div>
-        </div>
+  <!-- Device code modal -->
+  <div id="deviceModal" class="modal-backdrop hidden">
+    <div class="glass-card p-6 max-w-md w-full space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-semibold" data-i18n="login_title">Microsoft sign-in</h3>
+        <button type="button" onclick="hideDeviceModal()" class="btn-icon">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
-      <button onclick="loadStatus()" class="text-sm text-primary-400 hover:underline" data-i18n="st_refresh">Refresh</button>
-    </section>
-
-    <section id="tab-faq" class="tab-content hidden">
-      <div class="bg-dark-900 border border-slate-800 rounded-2xl p-5 max-w-3xl space-y-4">
-        <h2 class="text-lg font-semibold" data-i18n="faq_title">FAQ</h2>
-        <details class="border border-slate-800 rounded-xl p-4" open>
-          <summary class="font-medium cursor-pointer text-primary-400">Насколько это безопасно для Minecraft-аккаунта?</summary>
-          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
-            SkinForge использует официальный вход Microsoft (Device Code). Пароль вводится только на сайте Microsoft.
-            На сервере хранится токен доступа к API профиля (смена скина), не пароль.
-            Сервис может <b>временно менять скин</b> на аккаунте — это нужно для получения подписи Mojang.
-          </p>
-        </details>
-        <details class="border border-slate-800 rounded-xl p-4">
-          <summary class="font-medium cursor-pointer text-primary-400">Не украдут ли токен моего Minecraft-аккаунта?</summary>
-          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
-            Session Token сайта — это ключ к <b>твоей сессии SkinForge</b>. Им нельзя «войти в лаунчер» как паролем Microsoft,
-            но им можно от твоего имени менять скин и вызывать API. Не публикуй token в чатах и скринах.
-            При утечке — выйди из аккаунта на сайте (logout) и войди снова.
-          </p>
-        </details>
-        <details class="border border-slate-800 rounded-xl p-4">
-          <summary class="font-medium cursor-pointer text-primary-400">Почему на аккаунте меняется скин?</summary>
-          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
-            Mojang выдаёт signed texture только после установки скина на профиль.
-            Поэтому каждый bake ставит PNG на аккаунт, читает подпись и (если включено в плагине) возвращает исходный скин.
-          </p>
-        </details>
-        <details class="border border-slate-800 rounded-xl p-4">
-          <summary class="font-medium cursor-pointer text-primary-400">Есть ли лимиты?</summary>
-          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
-            Платных квот нет. Ограничения — скорость Mojang и один аккаунт: головы идут по очереди, ~2–5 сек на штуку.
-          </p>
-        </details>
-        <details class="border border-slate-800 rounded-xl p-4">
-          <summary class="font-medium cursor-pointer text-primary-400">Что такое GravitLauncher на экране входа Microsoft?</summary>
-          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
-            На экране входа Microsoft отображается название OAuth-приложения, через которое выполняется авторизация.
-            Это не означает компрометацию аккаунта: пароль вводится только на официальной странице Microsoft.
-          </p>
-        </details>
-        <details class="border border-slate-800 rounded-xl p-4">
-          <summary class="font-medium cursor-pointer text-primary-400">Как пользоваться с BDEngine?</summary>
-          <p class="mt-2 text-sm text-slate-400 leading-relaxed">
-            Установи плагин SkinForge, укажи Session Token из кабинета, включи перехват MineSkin.
-            Bake голов в редакторе пойдёт на SkinForge.
-          </p>
-        </details>
+      <p class="text-sm text-white/50" id="deviceHint" data-i18n="login_open">Open the Microsoft page and enter the code</p>
+      <div class="flex items-center gap-3">
+        <div id="deviceCode" class="code-block flex-1 text-center text-lg tracking-widest font-semibold"></div>
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('deviceCode').textContent)" class="btn-icon" title="Copy">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
       </div>
-    </section>
+      <a id="deviceLink" href="#" target="_blank" rel="noopener" class="btn-primary no-underline">Open Microsoft</a>
+      <p class="text-xs text-white/35" id="deviceStatus" data-i18n="login_wait">Waiting for confirmation…</p>
+    </div>
+  </div>
 
-  </main>
-
-  <footer class="border-t border-slate-800 mt-12 py-5 text-center text-xs text-slate-500">
-    SkinForge · own-account generation · not affiliated with Mojang/Microsoft
-  </footer>
-
+  <script src="/threads.js"></script>
   <script>
+
     const API = window.location.origin;
-    document.getElementById('apiBase').textContent = 'https://skin-forgese.vercel.app';
+    const ab=document.getElementById('apiBase'); if(ab) ab.textContent='https://skin-forgese.vercel.app';
 
     let currentUser = null;
     let sessionToken = localStorage.getItem('sf_token') || null;
@@ -495,12 +535,12 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
     }
 
     function toggleLangMenu() {
-      document.getElementById('lang-menu').classList.toggle('hidden');
+      document.getElementById('langMenu')?.classList.toggle('open');
     }
 
     function setLang(lang) {
       localStorage.setItem('sf_lang', lang);
-      document.getElementById('lang-menu').classList.add('hidden');
+      document.getElementById('langMenu')?.classList.remove('open');
       applyI18n();
     }
 
@@ -526,9 +566,9 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
     }
 
     document.addEventListener('click', (e) => {
-      const wrap = document.getElementById('lang-wrap');
+      const wrap = document.getElementById('langMenu');
       if (wrap && !wrap.contains(e.target)) {
-        document.getElementById('lang-menu')?.classList.add('hidden');
+        document.getElementById('langMenu')?.classList.remove('open');
       }
     });
 
@@ -580,14 +620,25 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
     }
 
     function updateAuthUI() {
-      const area = document.getElementById('auth-area');
+      const loginBtn = document.getElementById('loginBtn');
+      const chip = document.getElementById('userChip');
+      const name = document.getElementById('userName');
       if (currentUser) {
-        area.innerHTML = `
-          <span class="text-sm text-slate-300 hidden sm:inline">${currentUser.username}</span>
-          <button onclick="showTab('cabinet')" class="text-sm text-primary-400 hover:underline">Кабинет</button>
-          <button onclick="logout()" class="text-sm text-slate-400 hover:text-red-400" data-i18n="btn_logout">Sign out</button>`;
+        if (loginBtn) loginBtn.classList.add('hidden');
+        if (chip) {
+          chip.classList.remove('hidden');
+          chip.classList.add('flex');
+        }
+        if (name) name.textContent = currentUser.username || '';
       } else {
-        area.innerHTML = `<button onclick="loginMicrosoft()" data-i18n="btn_login" class="bg-primary-600 hover:bg-primary-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium">${tt('btn_login')}</button>`;
+        if (loginBtn) {
+          loginBtn.classList.remove('hidden');
+          loginBtn.textContent = tt('btn_login');
+        }
+        if (chip) {
+          chip.classList.add('hidden');
+          chip.classList.remove('flex');
+        }
       }
     }
 
@@ -630,34 +681,21 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
     }
 
     function showDeviceModal(data) {
-      let m = document.getElementById('deviceModal');
-      if (!m) {
-        m = document.createElement('div');
-        m.id = 'deviceModal';
-        m.innerHTML = `
-          <div style="position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px">
-            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:16px;padding:24px;max-width:400px;width:100%;text-align:center">
-              <h3 style="font-size:18px;font-weight:600;margin-bottom:8px">Вход через Microsoft</h3>
-              <p style="color:#94a3b8;font-size:14px;margin-bottom:16px">Откройте ссылку и введите код:</p>
-              <div id="deviceCodeDisplay" style="font-size:28px;font-weight:700;letter-spacing:4px;color:#22c55e;margin-bottom:16px"></div>
-              <a id="deviceLink" href="#" target="_blank" rel="noopener"
-                 style="display:inline-block;background:#16a34a;color:#fff;padding:10px 20px;border-radius:10px;font-size:14px;font-weight:500;text-decoration:none;margin-bottom:12px">
-                Открыть microsoft.com/link
-              </a>
-              <p style="color:#64748b;font-size:12px;margin-top:12px">Ожидаем подтверждения...</p>
-              <button onclick="hideDeviceModal()" style="margin-top:12px;color:#94a3b8;font-size:13px;background:none;border:none;cursor:pointer">Отмена</button>
-            </div>
-          </div>`;
-        document.body.appendChild(m);
-      }
-      document.getElementById('deviceCodeDisplay').textContent = data.userCode;
-      document.getElementById('deviceLink').href = data.verificationUriComplete || data.verificationUri || 'https://www.microsoft.com/link';
-      m.style.display = 'block';
+      const m = document.getElementById('deviceModal');
+      if (!m) return;
+      const code = data.userCode || data.user_code || '';
+      const link = data.verificationUri || data.verification_uri || 'https://microsoft.com/link';
+      document.getElementById('deviceCode').textContent = code;
+      const a = document.getElementById('deviceLink');
+      if (a) { a.href = link; }
+      const st = document.getElementById('deviceStatus');
+      if (st) st.textContent = tt('login_wait');
+      m.classList.remove('hidden');
     }
 
     function hideDeviceModal() {
       const m = document.getElementById('deviceModal');
-      if (m) m.style.display = 'none';
+      if (m) m.classList.add('hidden');
     }
 
     function logout() {
@@ -670,38 +708,41 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
     }
 
     async function loadCabinet() {
-      const guest = document.getElementById('cabinetGuest');
-      const auth = document.getElementById('cabinetAuth');
-      if (!sessionToken) {
-        guest.classList.remove('hidden');
-        auth.classList.add('hidden');
-        return;
-      }
+      const guest = document.getElementById('cabGuest');
+      const auth = document.getElementById('cabUser');
       const data = await fetchMe();
-      if (!data) {
-        guest.classList.remove('hidden');
-        auth.classList.add('hidden');
+      if (!data || !data.user) {
+        if (guest) guest.classList.remove('hidden');
+        if (auth) auth.classList.add('hidden');
         updateAuthUI();
         return;
       }
-      guest.classList.add('hidden');
-      auth.classList.remove('hidden');
+      if (guest) guest.classList.add('hidden');
+      if (auth) auth.classList.remove('hidden');
       document.getElementById('cabUsername').textContent = data.user.username;
       const tok = document.getElementById('cabToken');
-      tok.type = 'password';
-      tok.value = sessionToken || '';
-      document.getElementById('cabTokenToggle').textContent = 'Показать';
+      if (tok) {
+        tok.type = 'password';
+        tok.value = sessionToken || '';
+      }
+      const ttg = document.getElementById('cabTokenToggle');
+      if (ttg) ttg.textContent = 'Show';
       const ak = document.getElementById('cabApiKey');
-      ak.type = 'password';
-      ak.value = data.user.apiKeyMasked || (data.user.hasApiKey ? '••••••••••••' : '');
-      ak.dataset.full = '';
-      document.getElementById('cabApiKeyToggle').textContent = 'Показать';
+      if (ak) {
+        ak.type = 'password';
+        ak.value = data.user.apiKeyMasked || (data.user.hasApiKey ? '••••••••••••' : '');
+        ak.dataset.full = '';
+      }
+      const akt = document.getElementById('cabApiKeyToggle');
+      if (akt) akt.textContent = 'Show';
     }
 
     function handleFile(e) {
-      const file = e.target.files[0];
+      const file = e.target.files && e.target.files[0];
       if (!file) return;
       selectedFile = file;
+      const fn = document.getElementById('fileName');
+      if (fn) { fn.textContent = file.name; fn.classList.remove('hidden'); }
       const reader = new FileReader();
       reader.onload = (ev) => {
         document.getElementById('previewArea').innerHTML =
@@ -710,17 +751,25 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
       reader.readAsDataURL(file);
     }
 
-    const dz = document.getElementById('dropzone');
-    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('border-primary-500'); });
-    dz.addEventListener('dragleave', () => dz.classList.remove('border-primary-500'));
-    dz.addEventListener('drop', e => {
-      e.preventDefault();
-      dz.classList.remove('border-primary-500');
-      if (e.dataTransfer.files[0]) {
-        document.getElementById('fileInput').files = e.dataTransfer.files;
-        handleFile({ target: { files: e.dataTransfer.files } });
-      }
-    });
+    (function setupDropzone() {
+      const dz = document.getElementById('dropzone');
+      if (!dz) return;
+      dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+      dz.addEventListener('drop', e => {
+        e.preventDefault();
+        dz.classList.remove('drag');
+        if (e.dataTransfer.files[0]) {
+          const input = document.getElementById('fileInput');
+          try {
+            const dt = new DataTransfer();
+            dt.items.add(e.dataTransfer.files[0]);
+            input.files = dt.files;
+          } catch (_) {}
+          handleFile({ target: { files: e.dataTransfer.files } });
+        }
+      });
+    })();
 
     async function generateSkin() {
       const btn = document.getElementById('generateBtn');
@@ -838,6 +887,51 @@ Console.WriteLine(await response.Content.ReadAsStringAsync());</code></pre>
       if (sessionToken) await fetchMe();
       updateAuthUI();
       loadStatus();
+    })();
+  
+document.addEventListener('DOMContentLoaded', () => {
+  const el = document.getElementById('threads-bg');
+  if (el && window.mountThreads) {
+    mountThreads(el, {
+      color: '#e8eef8',
+      accentColor: '#7dd3fc',
+      lineCount: 90,
+      thickness: 0.55,
+      softness: 1.4,
+      amplitude: 1.6,
+      distance: 0.42,
+      waves: 1.05,
+      speed: 0.55,
+      split: 0.04,
+      fray: 0.5,
+      angle: 28,
+      taper: 0.88,
+      brightness: 1.35,
+      parting: 0.2,
+      enableMouseInteraction: true,
+      fade: 0.12,
+      opacity: 0.9
+    });
+  }
+});
+
+  </script>
+  <script>
+    // Dropzone drag states
+    (function () {
+      const dz = document.getElementById('dropzone');
+      if (!dz) return;
+      ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
+      ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
+      dz.addEventListener('drop', e => {
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (!f) return;
+        const input = document.getElementById('fileInput');
+        const dt = new DataTransfer();
+        dt.items.add(f);
+        input.files = dt.files;
+        handleFile({ target: input });
+      });
     })();
   </script>
 </body>
