@@ -1,8 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#16a34a"/>
-  <rect x="12" y="12" width="40" height="40" rx="6" fill="#0f172a"/>
-  <rect x="18" y="18" width="12" height="12" fill="#4ade80"/>
-  <rect x="34" y="18" width="12" height="12" fill="#22c55e"/>
-  <rect x="18" y="34" width="12" height="12" fill="#22c55e"/>
-  <rect x="34" y="34" width="12" height="12" fill="#86efac"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="g" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5eead4"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="#050505"/>
+  <rect x="1" y="1" width="62" height="62" rx="17" stroke="url(#g)" stroke-opacity="0.35"/>
+  <path fill="url(#g)" d="M18.5 40.2V23.8c0-1.3.7-2.2 2.1-2.2h10.2c5.1 0 8.3 2.7 8.3 7.1 0 3.2-1.6 5.4-4.3 6.5l5.2 6.8c.3.4.1 1.1-.4 1.1h-4.3c-.7 0-1.1-.2-1.4-.7l-5.1-7.1h-5.2v6.6c0 .9-.5 1.3-1.3 1.3h-2.5c-.9 0-1.3-.4-1.3-1.3zm9.8-10.6c2.3 0 3.7-1.1 3.7-3.1s-1.4-3-3.7-3H25v6.1h3.3z"/>
 </svg>

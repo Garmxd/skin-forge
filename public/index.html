@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SkinForge — Free Minecraft Skin API</title>
+  <title>SkinForge</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -45,44 +45,123 @@
       min-height: 100vh;
       display: flex; flex-direction: column;
     }
-    .nav-pill {
+    .gooey-nav {
+      --gn-frame: rgba(38, 35, 46, 0.66);
+      --gn-frame-edge: rgba(255, 255, 255, 0.08);
+      --gn-frame-highlight: rgba(255, 255, 255, 0.07);
+      --gn-ink: #0a0a0c;
+      --gn-muted: rgba(244, 244, 245, 0.55);
+      --gn-pill: #f4f4f5;
+      position: relative;
       display: inline-flex;
-      align-items: center;
-      gap: 2px;
       padding: 6px;
       border-radius: 999px;
-      background: rgba(40, 40, 44, 0.72);
-      border: 1px solid rgba(255,255,255,0.08);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+      background: var(--gn-frame);
+      box-shadow: 0 22px 44px -20px rgba(0,0,0,0.8), 0 6px 16px -8px rgba(0,0,0,0.5);
+      -webkit-backdrop-filter: blur(20px) saturate(1.6);
+      backdrop-filter: blur(20px) saturate(1.6);
     }
-    .nav-pill button {
+    .gooey-nav::before {
+      content: '';
+      position: absolute; inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px var(--gn-frame-edge), inset 0 1px 0 var(--gn-frame-highlight);
+      pointer-events: none;
+    }
+    .gooey-nav__stage {
       position: relative;
-      padding: 8px 18px;
+    }
+    .gooey-nav__fx {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      filter: url(#gooey-filter);
+    }
+    .gooey-nav__list {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .gooey-nav__list button {
+      position: relative;
+      z-index: 2;
+      padding: 9px 18px;
+      border: none;
       border-radius: 999px;
+      background: transparent;
+      color: var(--gn-muted);
+      font: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 600;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: rgba(255,255,255,0.55);
-      transition: color .2s, background .2s;
-      background: transparent;
-      border: none;
       cursor: pointer;
+      transition: color 0.25s ease;
+      -webkit-tap-highlight-color: transparent;
     }
-    .nav-pill button:hover { color: rgba(255,255,255,0.9); }
-    .nav-pill button.tab-active {
-      color: #fff;
-      background: rgba(255,255,255,0.08);
-    }
-    .nav-pill button.tab-active::after {
-      content: '';
+    .gooey-nav__list button:hover { color: rgba(244,244,245,0.92); }
+    .gooey-nav__list button.is-active { color: var(--gn-ink); }
+    .gooey-nav__pill {
       position: absolute;
-      left: 18px; right: 18px; bottom: 5px;
-      height: 2px;
-      border-radius: 2px;
-      background: linear-gradient(90deg, #5eead4, #38bdf8);
+      left: 0; top: 0;
+      z-index: 1;
+      border-radius: 999px;
+      background: var(--gn-pill);
+      pointer-events: none;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+                  width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+                  height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+      will-change: transform, width, height;
+    }
+    .gooey-nav__pill--wobble {
+      animation: gn-wobble 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes gn-wobble {
+      0% { filter: brightness(1); }
+      35% { filter: brightness(1.06); }
+      100% { filter: brightness(1); }
+    }
+    .gooey-nav__particles {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .gooey-nav__drop {
+      position: absolute;
+      left: 0; top: 0;
+      border-radius: 50%;
+      background: var(--gn-pill);
+      transform: translate(-50%, -50%);
+      animation: gn-fly var(--dur, 600ms) cubic-bezier(0.22, 0.8, 0.25, 1) var(--delay, 0ms) both;
+      opacity: 0.95;
+    }
+    @keyframes gn-fly {
+      0% {
+        opacity: 0;
+        transform: translate(calc(var(--x0) - 50%), calc(var(--y0) - 50%)) scale(0.35);
+      }
+      12% { opacity: 1; }
+      55% {
+        opacity: 1;
+        transform: translate(calc(var(--x1) - 50%), calc(var(--y1) - 50%)) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(calc(var(--x2) - 50%), calc(var(--y2) - 50%)) scale(0.2);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .gooey-nav__pill { transition: none; }
+      .gooey-nav__drop { animation: none; display: none; }
     }
     .glass-card {
       background: rgba(24, 24, 28, 0.55);
@@ -209,7 +288,7 @@
     .icon { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .icon-sm { width: 15px; height: 15px; }
     .icon-lg { width: 22px; height: 22px; }
-    #langMenu { display: none; }
+    #langMenu { display: none; position: absolute; right: 0; top: calc(100% + 8px); z-index: 200; }
     #langMenu.open { display: block; }
   </style>
 </head>
@@ -220,17 +299,31 @@
   <div class="app-shell">
     <!-- Top bar -->
     <header class="pt-6 pb-4 px-4 flex items-center justify-center relative">
-      <nav class="nav-pill" role="tablist">
-        <button type="button" onclick="showTab('generate')" data-tab="generate" data-i18n="nav_generate" class="tab-btn tab-active">Generate</button>
-        <button type="button" onclick="showTab('api')" data-tab="api" data-i18n="nav_api" class="tab-btn">API</button>
-        <button type="button" onclick="showTab('cabinet')" data-tab="cabinet" data-i18n="nav_cabinet" class="tab-btn">Panel</button>
-        <button type="button" onclick="showTab('status')" data-tab="status" data-i18n="nav_status" class="tab-btn">Status</button>
-        <button type="button" onclick="showTab('faq')" data-tab="faq" data-i18n="nav_faq" class="tab-btn">FAQ</button>
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+          <filter id="gooey-filter">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur"/>
+            <feColorMatrix in="blur" mode="matrix"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="goo"/>
+            <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+          </filter>
+        </defs>
+      </svg>
+      <nav class="gooey-nav" id="mainNav" role="tablist" aria-label="Main">
+        <div class="gooey-nav__stage">
+          <div class="gooey-nav__list">
+            <button type="button" data-tab="generate" data-i18n="nav_generate" class="tab-btn is-active">Generate</button>
+            <button type="button" data-tab="api" data-i18n="nav_api" class="tab-btn">API</button>
+            <button type="button" data-tab="cabinet" data-i18n="nav_cabinet" class="tab-btn">Panel</button>
+            <button type="button" data-tab="status" data-i18n="nav_status" class="tab-btn">Status</button>
+            <button type="button" data-tab="faq" data-i18n="nav_faq" class="tab-btn">FAQ</button>
+          </div>
+        </div>
       </nav>
 
       <div class="absolute right-4 top-6 flex items-center gap-2">
-        <div class="relative">
-          <button type="button" class="btn-icon" onclick="toggleLangMenu()" title="Language" aria-label="Language">
+        <div class="relative" id="lang-wrap">
+          <button type="button" id="langBtn" class="btn-icon" onclick="toggleLangMenu(event)" title="Language" aria-label="Language" aria-haspopup="true" aria-expanded="false">
             <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>
           </button>
           <div id="langMenu" class="absolute right-0 mt-2 glass-card p-1 min-w-[140px] z-50">
@@ -460,6 +553,7 @@
     </div>
   </div>
 
+  <script src="/gooey-nav.js"></script>
   <script src="/threads.js"></script>
   <script>
 
@@ -534,13 +628,21 @@
       return (I18N[lang] && I18N[lang][key]) || (I18N.en && I18N.en[key]) || key;
     }
 
-    function toggleLangMenu() {
-      document.getElementById('langMenu')?.classList.toggle('open');
+    function toggleLangMenu(e) {
+      if (e) e.stopPropagation();
+      const menu = document.getElementById('langMenu');
+      const btn = document.getElementById('langBtn');
+      if (!menu) return;
+      const open = menu.classList.toggle('open');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
     function setLang(lang) {
       localStorage.setItem('sf_lang', lang);
-      document.getElementById('langMenu')?.classList.remove('open');
+      const menu = document.getElementById('langMenu');
+      if (menu) menu.classList.remove('open');
+      const btn = document.getElementById('langBtn');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
       applyI18n();
     }
 
@@ -566,19 +668,27 @@
     }
 
     document.addEventListener('click', (e) => {
-      const wrap = document.getElementById('langMenu');
-      if (wrap && !wrap.contains(e.target)) {
-        document.getElementById('langMenu')?.classList.remove('open');
+      const wrap = document.getElementById('lang-wrap');
+      const menu = document.getElementById('langMenu');
+      if (wrap && menu && !wrap.contains(e.target)) {
+        menu.classList.remove('open');
+        document.getElementById('langBtn')?.setAttribute('aria-expanded', 'false');
       }
     });
 
 
-    function showTab(name) {
+    let gooeyNavApi = null;
+
+    function showTab(name, fromNav) {
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-      document.getElementById('tab-' + name).classList.remove('hidden');
+      const panel = document.getElementById('tab-' + name);
+      if (panel) panel.classList.remove('hidden');
       document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.toggle('tab-active', btn.dataset.tab === name);
+        const on = btn.dataset.tab === name;
+        btn.classList.toggle('tab-active', on);
+        btn.classList.toggle('is-active', on);
       });
+      if (!fromNav && gooeyNavApi) gooeyNavApi.goToTab(name);
       if (name === 'status') loadStatus();
       if (name === 'cabinet') loadCabinet();
     }
@@ -890,6 +1000,17 @@
     })();
   
 document.addEventListener('DOMContentLoaded', () => {
+  if (window.createGooeyNav) {
+    gooeyNavApi = createGooeyNav(document.getElementById('mainNav'), {
+      animationTime: 600,
+      particleCount: 14,
+      spread: 52,
+      timeVariance: 260,
+      onChange: function (index, tab) {
+        if (tab) showTab(tab, true);
+      }
+    });
+  }
   const el = document.getElementById('threads-bg');
   if (el && window.mountThreads) {
     mountThreads(el, {
@@ -907,8 +1028,8 @@ document.addEventListener('DOMContentLoaded', () => {
       angle: 28,
       taper: 0.88,
       brightness: 1.35,
-      parting: 0.2,
-      enableMouseInteraction: true,
+      parting: 0,
+      enableMouseInteraction: false,
       fade: 0.12,
       opacity: 0.9
     });
