@@ -180,3 +180,13 @@ mineskin-alt/
 ## Лицензия
 
 Проект предоставляется «как есть», без гарантий. Использование Minecraft / Microsoft API регулируется их условиями обслуживания.
+
+
+## Security notes
+
+- Set **`TOKEN_ENCRYPTION_KEY`** (long random string) so Microsoft/Minecraft tokens are encrypted at rest in `users.json`.
+- Skin URLs are fetched only over HTTPS with SSRF checks (no private IPs, size/time limits). Arbitrary URLs are downloaded by SkinForge and uploaded as files — Mojang is never asked to fetch your URL.
+- Skin changes for one account are serialized (per-user lock).
+- Queue job status endpoints require the same session that created the job.
+- By default the server backs up and restores the account skin after each bake (`AUTO_RESTORE_SKIN=1`). Set to `0` to leave restore to the BDEngine plugin only.
+- Vercel remains a poor fit for long-running skin jobs and persistent sessions; prefer a VPS with a real disk for production.

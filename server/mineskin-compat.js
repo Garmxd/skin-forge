@@ -14,10 +14,27 @@ const pendingIds = [];
 let workerRunning = false;
 
 const COOLDOWN_MS = Number(process.env.SKIN_COOLDOWN_MS || 2500); // пауза между сменами (анти-429 Mojang)
-const JOB_TIMEOUT_MS = Number(process.env.SKIN_JOB_TIMEOUT_MS || 90000); // 90 сек на job
+const JOB_TIMEOUT_MS = Number(process.env.SKIN_JOB_TIMEOUT_MS || 55000); // ≤ Vercel maxDuration
 const MAX_RETRIES = 3;
 
 const lastSkinChangeAt = new Map();
+const userLocks = new Map(); // userId -> Promise chain (serialize skin ops per account)
+
+async function withUserLock(userId, fn) {
+  const prev = userLocks.get(userId) || Promise.resolve();
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const chained = prev.then(() => gate, () => gate);
+  userLocks.set(userId, chained);
+  try {
+    await prev.catch(() => {});
+    return await fn();
+  } finally {
+    release();
+    if (userLocks.get(userId) === chained) userLocks.delete(userId);
+  }
+}
+
 
 function resolveUser(req) {
   const auth = req.get('Authorization') || '';
@@ -80,13 +97,20 @@ function jobPublic(job) {
   return base;
 }
 
-function withTimeout(promise, ms, label) {
+function withTimeout(factory, ms, label) {
+  // factory(signal) => Promise — allows AbortController cancellation
+  const controller = new AbortController();
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Timeout ${label} (${ms}ms)`)), ms);
-    promise.then(
-      (v) => { clearTimeout(t); resolve(v); },
-      (e) => { clearTimeout(t); reject(e); }
-    );
+    const timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error(`Timeout ${label} (${ms}ms)`));
+    }, ms);
+    Promise.resolve()
+      .then(() => factory(controller.signal))
+      .then(
+        (v) => { clearTimeout(timer); resolve(v); },
+        (e) => { clearTimeout(timer); reject(e); }
+      );
   });
 }
 
@@ -110,70 +134,103 @@ async function waitCooldown(userId, requestedMs) {
 
 async function processJob(job) {
   const user = job._user;
-  // сразу processing — BDEngine не думает что job «мертвый»
   job.status = 'processing';
   job.startedAt = Date.now();
   job.attempt = 0;
 
-  try {
-    if (!user?.tokens?.mcAccessToken) {
-      throw new Error('Нужна авторизация SkinForge (X-Session-Token)');
-    }
-    if (user.tokens.mcExpiresAt && Date.now() > user.tokens.mcExpiresAt - 60000) {
-      throw new Error('Minecraft-токен истёк. Войдите снова на SkinForge.');
-    }
+  // Serialize all skin ops for this Minecraft account
+  return withUserLock(user.id, async () => {
+    try {
+      if (!user?.tokens?.mcAccessToken) {
+        throw new Error('Нужна авторизация SkinForge (X-Session-Token)');
+      }
+      if (user.tokens.mcExpiresAt && Date.now() > user.tokens.mcExpiresAt - 60000) {
+        throw new Error('Minecraft-токен истёк. Войдите снова на SkinForge.');
+      }
 
-    await waitCooldown(user.id, job.payload && job.payload.cooldownMs);
+      // Mark cooldown start so concurrent waiters (other processes) see activity
+      await waitCooldown(user.id, job.payload && job.payload.cooldownMs);
+      lastSkinChangeAt.set(user.id, Date.now());
 
-    let lastErr;
-    for (let tryN = 1; tryN <= MAX_RETRIES; tryN++) {
-      job.attempt = tryN;
-      try {
-        console.log(`[queue] job ${job.id.slice(0, 8)} attempt ${tryN}`);
-        const result = await withTimeout(
-          generateWithOwnAccount({
-            mcAccessToken: user.tokens.mcAccessToken,
-            uuid: user.minecraftUuid,
-            buffer: job.payload.buffer || null,
-            url: job.payload.url || null,
-            variant: job.payload.variant || 'classic',
-            skipValidate: true
-          }),
-          JOB_TIMEOUT_MS,
-          'generate'
-        );
-
-        if (!result?.texture?.value || !result?.texture?.signature) {
-          throw new Error('Пустой texture/signature');
-        }
-
-        lastSkinChangeAt.set(user.id, Date.now());
-        job.result = {
-          ...result,
-          profileName: user.username,
-          profileId: user.minecraftUuid
-        };
-        job.status = 'completed';
-        job.finishedAt = Date.now();
-        try { incrementGenerated(); } catch (_) {}
-        console.log(`[queue] job ${job.id.slice(0, 8)} OK ${job.finishedAt - job.startedAt}ms`);
-        return;
-      } catch (e) {
-        lastErr = e;
-        console.warn(`[queue] job ${job.id.slice(0, 8)} fail try ${tryN}:`, e.message);
-        if (tryN < MAX_RETRIES) {
-          const is429 = /429/.test(String(lastErr && lastErr.message));
-          await new Promise((r) => setTimeout(r, is429 ? 8000 : 1500));
+      // Optional server-side backup before change (restore after success)
+      const autoRestore = process.env.AUTO_RESTORE_SKIN !== '0';
+      let didBackup = false;
+      if (autoRestore) {
+        try {
+          await backupCurrentSkin(user);
+          didBackup = true;
+        } catch (e) {
+          console.warn(`[queue] backup before job failed:`, e.message);
         }
       }
+
+      let lastErr;
+      for (let tryN = 1; tryN <= MAX_RETRIES; tryN++) {
+        job.attempt = tryN;
+        try {
+          console.log(`[queue] job ${job.id.slice(0, 8)} attempt ${tryN}`);
+          const result = await withTimeout(
+            (signal) =>
+              generateWithOwnAccount({
+                mcAccessToken: user.tokens.mcAccessToken,
+                uuid: user.minecraftUuid,
+                buffer: job.payload.buffer || null,
+                url: job.payload.url || null,
+                variant: job.payload.variant || 'classic',
+                skipValidate: true,
+                signal
+              }),
+            JOB_TIMEOUT_MS,
+            'generate'
+          );
+
+          if (!result?.texture?.value || !result?.texture?.signature) {
+            throw new Error('Пустой texture/signature');
+          }
+
+          lastSkinChangeAt.set(user.id, Date.now());
+
+          // Restore original skin after we have signed texture
+          if (autoRestore && didBackup && user.skinBackup) {
+            try {
+              await restoreSkin(user, { fromBackup: true });
+              lastSkinChangeAt.set(user.id, Date.now());
+              job.restored = true;
+            } catch (re) {
+              console.warn(`[queue] auto-restore failed:`, re.message);
+              job.restoreError = re.message;
+            }
+          }
+
+          job.result = {
+            ...result,
+            profileName: user.username,
+            profileId: user.minecraftUuid
+          };
+          job.status = 'completed';
+          job.finishedAt = Date.now();
+          try { incrementGenerated(); } catch (_) {}
+          console.log(`[queue] job ${job.id.slice(0, 8)} OK ${job.finishedAt - job.startedAt}ms`);
+          return;
+        } catch (e) {
+          lastErr = e;
+          console.warn(`[queue] job ${job.id.slice(0, 8)} fail try ${tryN}:`, e.message);
+          // Do not retry if aborted/timeout — previous attempt may still be in flight was cancelled via signal
+          if (/Timeout|Aborted/i.test(String(e.message))) break;
+          if (tryN < MAX_RETRIES) {
+            const is429 = /429/.test(String(lastErr && lastErr.message));
+            await new Promise((r) => setTimeout(r, is429 ? 8000 : 1500));
+          }
+        }
+      }
+      throw lastErr || new Error('Generation failed');
+    } catch (e) {
+      job.status = 'failed';
+      job.error = e.message || String(e);
+      job.finishedAt = Date.now();
+      console.error(`[queue] job ${job.id.slice(0, 8)} FAILED:`, job.error);
     }
-    throw lastErr || new Error('Generation failed');
-  } catch (e) {
-    job.status = 'failed';
-    job.error = e.message || String(e);
-    job.finishedAt = Date.now();
-    console.error(`[queue] job ${job.id.slice(0, 8)} FAILED:`, job.error);
-  }
+  });
 }
 
 async function workerLoop() {
@@ -254,10 +311,11 @@ function registerMineSkinCompat(app, upload) {
         result: null,
         error: null,
         attempt: 0,
+        userId: user.id,
         _user: user
       };
 
-      // Обрабатываем сразу в этом запросе (serverless: иначе GET уйдёт на другой инстанс без job)
+      // Sequential per-user via withUserLock inside processJob; still await in-request for serverless
       jobs.set(job.id, job);
       await processJob(job);
       res.status(job.status === 'completed' ? 200 : 202).json(jobPublic(job));
@@ -267,10 +325,25 @@ function registerMineSkinCompat(app, upload) {
     }
   });
 
+  function assertJobOwner(req, job) {
+    const user = resolveUser(req);
+    if (!user) {
+      return { ok: false, status: 401, error: 'X-Session-Token required' };
+    }
+    if (job.userId && job.userId !== user.id) {
+      return { ok: false, status: 403, error: 'Not your job' };
+    }
+    return { ok: true, user };
+  }
+
   app.get('/v2/queue/:id', (req, res) => {
     const job = jobs.get(req.params.id);
     if (!job) {
       return res.status(404).json({ success: false, job: { id: req.params.id, status: 'failed' }, errors: [{ message: 'Job not found (serverless instance mismatch or expired)' }] });
+    }
+    const gate = assertJobOwner(req, job);
+    if (!gate.ok) {
+      return res.status(gate.status).json({ success: false, errors: [{ message: gate.error }] });
     }
     res.json(jobPublic(job));
   });
@@ -279,6 +352,10 @@ function registerMineSkinCompat(app, upload) {
     const job = jobs.get(req.params.id);
     if (!job) {
       return res.status(404).json({ success: false, job: { id: req.params.id, status: 'failed' }, errors: [{ message: 'Job not found (serverless instance mismatch or expired)' }] });
+    }
+    const gate = assertJobOwner(req, job);
+    if (!gate.ok) {
+      return res.status(gate.status).json({ success: false, errors: [{ message: gate.error }] });
     }
     res.json(jobPublic(job));
   });
@@ -296,11 +373,27 @@ function registerMineSkinCompat(app, upload) {
     }
   });
 
+  const restoreHits = new Map();
+  function rateLimitRestore(userId) {
+    const now = Date.now();
+    const windowMs = 60_000;
+    const max = 20;
+    let arr = restoreHits.get(userId) || [];
+    arr = arr.filter((t) => now - t < windowMs);
+    if (arr.length >= max) return false;
+    arr.push(now);
+    restoreHits.set(userId, arr);
+    return true;
+  }
+
   app.post('/v1/skin/restore', upload.single('file'), async (req, res) => {
     try {
       const user = resolveUser(req);
       if (!user?.tokens?.mcAccessToken) {
         return res.status(401).json({ success: false, error: 'Unauthorized' });
+      }
+      if (!rateLimitRestore(user.id)) {
+        return res.status(429).json({ success: false, error: 'Too many restore requests' });
       }
       const variant = (req.body.variant || 'classic').toLowerCase();
       let result;

@@ -269,6 +269,13 @@ app.post('/v1/generate/own', requireAuth, rateLimit(60_000, 30), upload.single('
     }
 
     const started = Date.now();
+    const { backupCurrentSkin, restoreSkin } = require('./skin');
+    let restored = false;
+    if (process.env.AUTO_RESTORE_SKIN !== '0') {
+      try { await backupCurrentSkin(user); } catch (e) {
+        console.warn('[generate/own] backup failed', e.message);
+      }
+    }
     const result = await generateWithOwnAccount({
       mcAccessToken: user.tokens.mcAccessToken,
       uuid: user.minecraftUuid,
@@ -276,13 +283,24 @@ app.post('/v1/generate/own', requireAuth, rateLimit(60_000, 30), upload.single('
       url,
       variant
     });
+    if (process.env.AUTO_RESTORE_SKIN !== '0' && user.skinBackup) {
+      try {
+        await restoreSkin(user, { fromBackup: true });
+        restored = true;
+      } catch (e) {
+        console.warn('[generate/own] restore failed', e.message);
+      }
+    }
 
     try { incrementGenerated(); } catch (_) {}
     res.json({
       ...result,
       duration: Date.now() - started,
       accountUsed: user.username,
-      warning: 'Скин на вашем Minecraft-аккаунте был изменён.'
+      restored,
+      warning: restored
+        ? 'Скин временно менялся и был восстановлен.'
+        : 'Скин на вашем Minecraft-аккаунте был изменён.'
     });
   } catch (err) {
     console.error('generate/own error:', err);

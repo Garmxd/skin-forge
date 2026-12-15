@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { DATA_DIR, IS_EPHEMERAL } = require('./data-dir');
+const { sealTokens, openTokens } = require('./crypto-tokens');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 
@@ -35,6 +36,11 @@ function saveMap(file, map) {
 const users = loadMap(USERS_FILE);
 const sessions = loadMap(SESSIONS_FILE);
 
+// decrypt tokens in memory after load
+for (const [id, u] of users) {
+  if (u && u.tokens) u.tokens = openTokens(u.tokens);
+}
+
 (() => {
   const now = Date.now();
   let changed = false;
@@ -48,7 +54,16 @@ const sessions = loadMap(SESSIONS_FILE);
 })();
 
 function persist() {
-  saveMap(USERS_FILE, users);
+  // encrypt tokens only in the disk snapshot; keep memory decrypted
+  const sealedUsers = new Map();
+  for (const [id, u] of users) {
+    if (!u) continue;
+    sealedUsers.set(id, {
+      ...u,
+      tokens: u.tokens ? sealTokens(u.tokens) : null
+    });
+  }
+  saveMap(USERS_FILE, sealedUsers);
   saveMap(SESSIONS_FILE, sessions);
 }
 

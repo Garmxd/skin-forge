@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         SkinForge
-// @namespace    skinfoge
-// @description  Alternative for MineSkin. Works a little slower, but without limits
-// @version      1.7
-// @author       TheGarmik
+// @name         SkinForge Bake
+// @namespace    skinfoge-bake
+// @description  MineSkin → SkinForge intercept + restore original skin
+// @version      1.7.2
+// @author       SkinForge
 // ==/UserScript==
 
 (() => {
@@ -13,7 +13,7 @@
 
   // ========== НАСТРОЙКИ (меняй здесь при деплое) ==========
   // Можно с https:// или без — плагин сам добавит https://
-  const API_BASE = 'skin-forgese.vercel.app';   // пример: skin-forgese.vercel.app
+  const API_BASE = 'http://localhost:3000';   // пример: skin-forgese.vercel.app
   const SITE_URL = API_BASE;                  // сайт для входа и токена
   // ========================================================
 
